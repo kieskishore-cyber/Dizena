@@ -955,6 +955,16 @@ for(let i=0;i<n;i++){pc.fillStyle=Ls[i];pc.beginPath();if(t<half){const r=ease((
 requestAnimationFrame(f)})(t0)}
 route();stagger($('.page.on'),innerWidth<820);if(RM)addEventListener('hashchange',()=>loop(0));
 })();
+
+<script src="./dizena-api.js"></script>
+<script>
+  window.__DIZENA_API = new DizenaAPI(
+    "https://dizena.onrender.com"
+  );
+
+  window.__DIZENA_API.health()
+    .then(data => console.log("DIZENA API connected:", data))
+    .catch(error => console.error("DIZENA API error:", error));
 </script>
 </body>
 </html>
