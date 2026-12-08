@@ -959,7 +959,7 @@ route();stagger($('.page.on'),innerWidth<820);if(RM)addEventListener('hashchange
 <script src="./dizena-api.js"></script>
 <script>
   window.__DIZENA_API = new DizenaAPI(
-    "https://dizena.onrender.com"
+    window.location.origin
   );
 
   window.__DIZENA_API.health()
