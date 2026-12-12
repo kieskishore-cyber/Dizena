@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 
 from app.ai.base import AIProvider
 from app.ai.errors import AIConfigError
+from app.ai.gemini import GeminiProvider
 from app.ai.ollama import OllamaProvider
 from app.ai.openai_compatible import OpenAICompatibleProvider
 from app.core.config import get_settings
@@ -25,12 +26,14 @@ def get_ai_provider() -> AIProvider:
     settings = get_settings()
     if not settings.ai_configured:
         raise AIConfigError(
-            "No AI provider is configured. Set AI_PROVIDER (openai|ollama), "
-            "AI_MODEL, and for openai also AI_API_KEY (and optional AI_BASE_URL). "
+            "No AI provider is configured. Set AI_PROVIDER (gemini|openai|ollama), "
+            "AI_MODEL, and for gemini/openai also AI_API_KEY (and optional AI_BASE_URL). "
             "Credentials stay on the server only."
         )
 
     provider = settings.ai_provider.strip().lower()
+    if provider == "gemini":
+        return GeminiProvider(settings)
     if provider == "openai":
         return OpenAICompatibleProvider(settings, provider_label="openai")
     if provider == "ollama":
