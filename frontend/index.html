@@ -827,7 +827,26 @@ function exPreview(){const{v}=exSrc();let site;try{const err=checkDoc(v.doc);if(
 let dl=$c('exDlg');if(!dl){dl=document.createElement('dialog');dl.id='exDlg';dl.setAttribute('aria-label','Export preview');document.body.appendChild(dl)}
 dl.innerHTML=`<div class="exdh"><span class="mono">This is the exact file Download HTML saves. Scripts run only inside this isolated frame.</span><button class="gb" id="exDx">Close</button></div><iframe sandbox="allow-scripts" title="Export preview" srcdoc="${esc(site.single)}"></iframe>`;$c('exDx').onclick=()=>dl.close();dl.showModal()}
 /* actions */
-function newVersion(dir,label,doc){P.direction=dir;P.versions.push({id:uid(),ts:Date.now(),label,direction:dir,doc:doc||__st.build(dir)});P.vi=P.versions.length-1;pv.ver=null;P.stale=false;persist()}
+let serverVersionQueue=Promise.resolve();
+function queueServerVersion(version){
+ if(!P.serverProjectId||!window.__DIZENA_API)return;
+ const anchor=[...P.versions].reverse().find(v=>v.serverVersionId);
+ if(!anchor){version.serverSaveStatus='unsaved';return}
+ version.serverSaveStatus='saving';
+ serverVersionQueue=serverVersionQueue.then(async()=>{
+  const saved=await window.__DIZENA_API.saveDesign(P.serverProjectId,anchor.serverVersionId,version.doc,true);
+  version.id=saved.id;version.serverVersionId=saved.id;version.versionNumber=saved.version_number;version.serverSaveStatus='saved';persist();
+ }).catch(error=>{
+  version.serverSaveStatus='failed';
+  P.limits=[...new Set([...(P.limits||[]),'A Studio/version change could not be saved to the server: '+(error&&error.message||'save failed')])];
+  persist();msg('This version is saved in this browser, but server sync failed.');
+ });
+}
+function newVersion(dir,label,doc){
+ P.direction=dir;
+ const version={id:uid(),ts:Date.now(),label,direction:dir,doc:doc||__st.build(dir),serverVersionId:null};
+ P.versions.push(version);P.vi=P.versions.length-1;pv.ver=null;P.stale=false;persist();queueServerVersion(version);
+}
 function msg(t){const m=$c('crMsg');if(m){m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)}}
 async function cp(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('The browser blocked copying. Nothing was exported.')}}
 const curText=()=>P.briefText||briefText(P.brief);
