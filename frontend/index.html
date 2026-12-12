@@ -301,12 +301,12 @@ summary.btn{list-style:none;display:flex;width:max-content;box-sizing:border-box
 <div class="tp" id="tp-file" hidden><p>Upload an HTML file and its colours, fonts and structure are read here. Images are kept as visual references. You can also drop files on this panel.</p><input type="file" id="file" accept=".html,.htm,image/*" multiple></div>
 <div class="refs" id="refs"></div></div>
 </div>
-<aside class="live-box" aria-label="Prompt details"><span class="mono">Details found</span><div class="meter"><div id="meter"></div></div><p class="mono" id="ready" style="margin:0 0 10px"></p><ul id="live"></ul><p class="mono" style="color:var(--dim);margin:14px 0 0">Checked in your browser. Press Ctrl+Enter to analyse.</p></aside>
+<aside class="live-box" aria-label="Prompt details"><span class="mono">Details found</span><div class="meter"><div id="meter"></div></div><p class="mono" id="ready" style="margin:0 0 10px"></p><ul id="live"></ul><p class="mono" style="color:var(--dim);margin:14px 0 0">Use Analyse prompt to run DIZENA AI and review your requirements.</p></aside>
 </div></section>
 
 <section class="page" id="analysis" aria-label="Analysis">
 <h2>What your<br>prompt says</h2>
-<p class="mono" style="color:var(--dim);max-width:60ch">Rule-based check run in this page: each item is matched against your own words. It does not call an AI model or research the web.</p>
+<p class="mono" style="color:var(--dim);max-width:60ch">Analysis is produced by DIZENA AI on the server. Confirmed evidence is checked against the exact words in your prompt.</p>
 <div class="legend mono"><span><i style="background:var(--lime)"></i>Confirmed</span><span><i style="background:var(--uv)"></i>Unclear</span><span><i style="background:var(--coral)"></i>Missing</span></div>
 <div id="nodeBox"></div><div class="facets" id="facets"></div>
 <div class="row"><button class="btn mag ar" id="toQ">Continue</button></div>
@@ -374,7 +374,7 @@ const FACETS=[
 {k:'scope',l:'Pages and sections',re:/\b(pages?|screens?|sections?|landing|home|pricing|checkout|blog|gallery|contact|about|login)\b/i,vague:/\b(everything|all)\b/i,q:'What should it include?',o:['One landing page','Landing + pricing','Full multi-page site','App screens','Dashboard only']},
 {k:'tech',l:'Technology',re:/\b(react|vue|svelte|html|typescript|tailwind|three\.?js|figma|next\.?js|node|python|flutter)\b/i,vague:/\b(modern stack|latest)\b/i,q:'What should it be built with?',o:['React + TypeScript','Plain HTML/CSS/JS','Figma design only','No preference']}
 ];
-const S={mode:null,files:[],refs:[],prompt:'',res:[],qs:[],ans:{},qi:0};
+const S={mode:null,files:[],refs:[],prompt:'',res:[],qs:[],ans:{},qi:0,serverProjectId:null,serverPrompt:null,serverMode:null,serverRefSignature:null,serverUploadedRefs:{}};
 /* routing */
 const ORDER=['landing','modes','workspace','analysis','clarify','brief','gallery','studio','creation'];
 function route(){let h=location.hash.slice(1);if(!ORDER.includes(h))h='landing';
@@ -390,7 +390,7 @@ $('#portals').innerHTML=MODES.map((m,i)=>`<button class="portal" data-i="${i}"><
 $$('.portal').forEach(p=>{const sh=p.firstElementChild;
 p.onpointermove=e=>{const r=p.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(!RM)sh.style.transform=`rotateY(${(x-.5)*10}deg) rotateX(${(.5-y)*10}deg)`;sh.style.setProperty('--mx',x*100+'%');sh.style.setProperty('--my',y*100+'%')};
 p.onpointerleave=()=>sh.style.transform='';
-p.onclick=()=>{S.mode=+p.dataset.i;location.hash='workspace'}});
+p.onclick=()=>{S.mode=+p.dataset.i;S.serverProjectId=null;S.serverPrompt=null;S.serverMode=null;S.serverRefSignature=null;S.serverUploadedRefs={};location.hash='workspace'}});
 /* workspace */
 function setupWork(){const m=MODES[S.mode];$('#modeLabel').textContent='Mode: '+m.n;$('#drop').style.display=m.refs?'flex':'none';$('#prompt').value=S.prompt||$('#prompt').value;
 $('#prompt').placeholder=S.mode===2?'Paste the prompt you want checked…':'Describe the website, app or visual experience you want to make…'}
@@ -399,7 +399,7 @@ function addFiles(list){[...list].forEach(f=>S.files.push({name:f.name,type:f.ty
 $('#file').onchange=e=>addFiles(e.target.files);
 const dz=$('#drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files)};
 $('#clear').onclick=()=>{$('#prompt').value='';S.files=[];S.refs=[];drawRefs();renderSamples()};
-$('#go').onclick=()=>{const v=$('#prompt').value.trim();if(v.length<8){$('#prompt').focus();$('#prompt').placeholder='Write at least a short sentence first.';return}S.prompt=v;S.ans={};S.qi=0;analyse();if(MODES[S.mode].direct)__cr.start();else location.hash='analysis'};
+$('#go').onclick=async()=>{const v=$('#prompt').value.trim();if(v.length<8){$('#prompt').focus();$('#prompt').placeholder='Write at least a short sentence first.';return}const btn=$('#go');btn.disabled=true;btn.textContent='Analysing with DIZENA AI…';$('#ready').textContent='Connecting to the DIZENA AI service…';$('#urlErr').textContent='';try{const api=window.__DIZENA_API;if(!api)throw new Error('DIZENA API adapter did not load.');await api.health();const signature=JSON.stringify({refs:S.refs.map(r=>({type:r.type,name:r.name,id:r.id,url:r.url,detail:r.detail})),images:S.files.map(f=>({name:f.name,type:f.type}))});const same=!!S.serverProjectId&&S.serverPrompt===v&&S.serverMode===S.mode&&S.serverRefSignature===signature;if(!same){const project=await api.createProject(S.mode,v);S.serverProjectId=project.id;S.serverPrompt=v;S.serverMode=S.mode;S.serverRefSignature=signature;S.serverUploadedRefs={}}await syncReferences(S.serverProjectId);const result=await api.analyse(S.serverProjectId);S.prompt=v;S.ans={};S.qi=0;S.res=(result.facets||[]).map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o||[]}));S.qs=(result.questions||[]).map(q=>({k:q.k,l:q.l,q:q.q,o:q.o||[],st:q.st,optional:!!q.optional}));S.serverAnalysis=result;$('#ready').textContent='AI analysis complete · '+S.res.filter(f=>f.st==='Confirmed').length+' confirmed · '+S.res.filter(f=>f.st==='Unclear').length+' unclear · '+S.res.filter(f=>f.st==='Missing').length+' missing';if(MODES[S.mode].direct)__cr.start();else location.hash='analysis'}catch(e){$('#ready').textContent='DIZENA could not analyse this prompt: '+(e&&e.message||'AI service unavailable')}finally{btn.disabled=false;btn.textContent='Analyse prompt'}};
 /* analysis */
 function analyse(){const t=S.prompt,fs=FACETS.map(f=>{const m=t.match(f.re);if(m){const i=m.index,ev=t.slice(Math.max(0,i-30),i+m[0].length+30).trim();return{...f,st:'Confirmed',ev}}
 const v=t.match(f.vague);if(v)return{...f,st:'Unclear',ev:v[0]};return{...f,st:'Missing',ev:''}});
@@ -482,11 +482,11 @@ $('#samples').innerHTML=r.map((x,i)=>{const on=S.refs.some(q=>q.id===x.n);return
 $$('.sample').forEach(b=>b.onclick=()=>{const x=SAMPLES.find(q=>q.n===b.dataset.n),i=S.refs.findIndex(q=>q.id===x.n);if(i>=0)S.refs.splice(i,1);else S.refs.push({type:'sample',id:x.n,name:x.n,detail:`${x.type}; ${x.lay}; palette ${x.pal.join(' ')}`});drawRefs();renderSamples()})}
 function analyseHtml(t,name){const d=new DOMParser().parseFromString(t,'text/html'),hex=[...new Set((t.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)||[]).map(x=>x.toLowerCase()))].slice(0,6),fonts=[...new Set([...t.matchAll(/font-family\s*:\s*([^;}"]+)/gi)].map(m=>m[1].split(',')[0].replace(/['"]/g,'').trim()).filter(Boolean))].slice(0,3);
 return{type:'html',name,hex,html:t.length<250000?cleanHtml(t):'',detail:`${(d.title||'Untitled').trim()}; ${d.querySelectorAll('section,header,footer,nav,main').length} sections, ${d.querySelectorAll('h1,h2,h3').length} headings; colours ${hex.join(' ')||'none found'}; fonts ${fonts.join(', ')||'none found'}`}}
-function addFiles(list){[...list].forEach(f=>{if(/\.html?$/i.test(f.name)||f.type==='text/html'){const r=new FileReader();r.onload=()=>{S.refs.push(analyseHtml(String(r.result),f.name));drawRefs()};r.readAsText(f)}else if(f.type.startsWith('image/'))S.files.push({name:f.name,type:f.type,url:URL.createObjectURL(f)})});drawRefs()}
+function addFiles(list){[...list].forEach(f=>{if(/\.html?$/i.test(f.name)||f.type==='text/html'){const r=new FileReader();r.onload=()=>{S.refs.push(analyseHtml(String(r.result),f.name));drawRefs()};r.readAsText(f)}else if(f.type.startsWith('image/'))S.files.push({name:f.name,type:f.type,url:URL.createObjectURL(f),file:f})});drawRefs()}
 function drawRefs(){$('#refs').innerHTML=S.refs.map((r,i)=>`<span class="ref f"><b class="mono">${esc(r.type)}</b> ${esc(r.name)}<br><small>${esc(r.detail)}</small><button class="x" data-r="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join('')+S.files.map((f,i)=>`<span class="ref"><img alt="${esc(f.name)}" src="${f.url}"><button class="x" data-i="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
 $$('#refs .x').forEach(b=>b.onclick=()=>{b.dataset.r!==undefined?S.refs.splice(+b.dataset.r,1):S.files.splice(+b.dataset.i,1);drawRefs();renderSamples()})}
 $$('.tab').forEach(b=>b.onclick=()=>{$$('.tab').forEach(x=>x.classList.toggle('on',x===b));['samples','url','file'].forEach(k=>$('#tp-'+k).hidden=k!==b.dataset.t)});
-$('#urlAdd').onclick=()=>{try{const u=new URL($('#urlIn').value.trim());if(!/^https?:$/.test(u.protocol))throw 0;const n=$('#urlNote').value.trim();S.refs.push({type:'url',name:u.hostname,detail:u.href+(n?' — take: '+n:'')+' (link only, not opened here)'});$('#urlIn').value='';$('#urlNote').value='';$('#urlErr').textContent='';drawRefs()}catch(e){$('#urlErr').textContent='Enter a full address starting with https://'}};
+$('#urlAdd').onclick=()=>{try{const u=new URL($('#urlIn').value.trim());if(!/^https?:$/.test(u.protocol))throw 0;const n=$('#urlNote').value.trim();S.refs.push({type:'url',url:u.href,note:n,name:u.hostname,detail:u.href+(n?' — take: '+n:'')+' (queued for backend inspection)'});$('#urlIn').value='';$('#urlNote').value='';$('#urlErr').textContent='';drawRefs()}catch(e){$('#urlErr').textContent='Enter a full address starting with https://'}};
 const EX=['A portfolio website for a freelance architect in Chennai, editorial and minimal, black and white, with a projects gallery and contact page, built in React','A mobile app for farmers to sell vegetables directly to shopkeepers, simple and friendly, green palette, with login and order screens','A dashboard for a data centre team to track cooling and energy, dark and technical, one page'],EL=['Architect portfolio','Farmer marketplace app','Cooling dashboard'];
 $('#chips').innerHTML=EL.map((e,i)=>`<button class="chip" data-i="${i}">${e}</button>`).join('');
 $$('.chip').forEach(c=>c.onclick=()=>{$('#prompt').value=EX[+c.dataset.i];$('#prompt').focus();live()});
@@ -724,19 +724,58 @@ const qs=[...P.questions].sort((a,b)=>(a.st==='Missing'?0:1)-(b.st==='Missing'?0
 return{purpose:f('purpose').ev||ans.purpose||null,audience:f('audience').ev||ans.audience||null,objective:f('goal').ev||ans.goal||null,confirmed,conflicts,unclear:open.filter(q=>q.st==='Unclear').map(q=>({l:q.l,v:(A.find(x=>x.k===q.k)||{}).ev||''})),missing:open.filter(q=>q.st==='Missing').map(q=>q.l),deps,pages,comps,tech,qs,constraints:A.filter(x=>x.st==='Confirmed'&&['tech','colour','scope'].includes(x.k)).map(x=>`${x.l}: ${x.ev}`),assumptions:as,toConfirm:open.map(q=>q.l)}}
 function briefText(b){const L=[`PROJECT BRIEF · ${P.versions[P.vi]?P.versions[P.vi].doc.name:'Untitled project'}`,'','1. Project overview',`Purpose: ${b.purpose||'Not stated'}`,`Audience: ${b.audience||'Not stated'}`,`Main objective: ${b.objective||'Not stated'}`,`Original prompt: ${P.prompt}`,'','2. Confirmed requirements',...(b.confirmed.length?b.confirmed.map(c=>`- ${c.l}: ${c.v} (from ${c.src})`):['- None']),'','3. Unclear requirements',...(b.unclear.map(u=>`- ${u.l}: ${u.v||'vague'}`).concat(b.conflicts.map(c=>`- Possible conflict: ${c}`))),...(b.unclear.length||b.conflicts.length?[]:['- None']),'','4. Missing information',...(b.missing.concat(b.deps).map(m=>`- ${m}`)),'','5. Deliverables checklist',`- Pages: ${b.pages.join(', ')||'not named'}`,`- Components and functions mentioned: ${b.comps.join(', ')||'none'}`,'- Website design with desktop, tablet and mobile layouts (generated)','- Editable design document (generated)','','6. Design and technical direction',`- Direction: ${P.direction.name} · ${P.direction.lay} · ${P.direction.type}`,`- Palette: ${P.direction.pal.join(' ')}`,`- Technology: ${b.tech||'Not specified'}`,'','7. Clarification questions',...b.qs.map(q=>`- [${P.answers[q.k]?'Answered':'Unanswered'}] ${q.q}${P.answers[q.k]?' → '+P.answers[q.k]:''}`),'','8. Constraints and assumptions',...b.constraints.map(c=>`- Constraint (confirmed): ${c}`),...b.assumptions.map(a=>`- Assumption: ${a}`),...b.toConfirm.map(t=>`- To confirm: ${t}`)];return L.join('\n')}
 /* stages */
-const ST={prompt:()=>({s:'done',d:`${P.prompt.trim().split(/\s+/).length} words received`}),
-analyse:()=>{if(!Array.isArray(S.res)||!S.res.length)throw new Error('The analysis result is missing');P.analysis=S.res.map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o}));const n=P.analysis;return{s:'done',d:`${n.filter(f=>f.st==='Confirmed').length} confirmed, ${n.filter(f=>f.st==='Unclear').length} unclear, ${n.filter(f=>f.st==='Missing').length} missing (keyword rules, not an AI model)`}},
-extract:()=>({s:'done',d:`${P.analysis.filter(f=>f.st==='Confirmed'&&!/^refs/.test(f.k)).length} requirements found in your own words`}),
-clarify:()=>{const q=P.questions,a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} questions answered`}:{s:'skipped',d:'Nothing needed clarifying'}},
-research:()=>{P.limits.push('Research was not performed: no research service is connected in this build, so no websites were searched or fetched.');return{s:'skipped',d:'No research service is connected, so nothing was searched or fetched'}},
-refs:async()=>{const R=P.refs;if(!R.length)return{s:'skipped',d:P.mode===1?'No reference was supplied':'No reference was supplied; concepts below are rule-based'};let n=0,l=0;for(const r of R){if(r.type==='image'&&r.url&&!r.thumb)r.thumb=await thumb(r.url);if(r.type==='url')l++;else n++}if(l)P.limits.push('Reference links were saved but not opened: this build cannot fetch other websites.');return{s:n?'done':'partial',d:`${n} inspected${l?`, ${l} link${l>1?'s':''} saved but not opened`:''}`}},
-concepts:()=>{P.concepts=concepts();return{s:'done',d:`${P.concepts.length} rule-based concepts (catalogue directions ranked by your keywords)`}},
-brief:()=>{if(!P.direction)P.direction=(P.concepts||concepts())[0];P.brief=buildBrief();return{s:'done',d:'8 sections built from your prompt and answers'}},
-direction:()=>{const cs=P.concepts||concepts();let d=cs[0];if(P.mode===1){const rs=P.refs.find(r=>r.type==='sample');if(rs)d=cs.find(c=>c.name===rs.id)||d}P.direction=d;return{s:'done',d:`${d.name} (${d.role.toLowerCase()})`}},
-website:()=>{const doc=__st.build(P.direction);P.versions.push({id:uid(),ts:Date.now(),label:'Generated · '+P.direction.name,direction:P.direction,doc});P.vi=P.versions.length-1;return{s:'done',d:`${doc.groups.reduce((n,g)=>n+g.kids.length,0)} editable layers on three responsive layouts`}},
-validate:()=>{const d=P.versions[P.vi].doc,iss=[],K=r=>d.groups.flatMap(g=>g.kids).find(k=>k.r===r),chk=(r,bg,min)=>{const k=K(r);if(!k||!k.st.c)return;(Array.isArray(bg)?bg:[bg]).filter(Boolean).forEach(b=>{const c=ctr(k.st.c,b);if(c<min)iss.push(`${k.name}: contrast ${c.toFixed(1)}:1 (needs ${min}:1)`)})};
-if(!K('hh')||!K('hh').text.trim())iss.push('Hero heading is empty');const hb=K('hbg');chk('hh',[hb.st.bg,hb.st.bg2],3);chk('hs',[hb.st.bg,hb.st.bg2],4.5);chk('hb',K('hb').st.bg,3);chk('logo',d.bg,4.5);[0,1,2].forEach(i=>{const c=K('c'+i);chk('ct'+i,c.st.bg,3);chk('cb'+i,c.st.bg,4.5)});chk('ft',K('fbar').st.bg,4.5);P.validation={issues:iss,at:Date.now()};return{s:iss.length?'partial':'done',d:iss.length?`${iss.length} contrast warning${iss.length>1?'s':''}`:'Text contrast and required sections checked'}},
-ready:()=>({s:'done',d:'Results available in the tabs'})};
+async function syncReferences(projectId){
+ const api=window.__DIZENA_API;
+ if(!api)throw new Error('DIZENA API adapter did not load.');
+ S.serverUploadedRefs=S.serverUploadedRefs||{};
+ for(const r of S.refs){
+  const key=r.type==='url'?'url:'+r.url:r.type==='sample'?'sample:'+r.id:r.type==='html'?'html:'+r.name:null;
+  if(!key||S.serverUploadedRefs[key])continue;
+  if(r.type==='url'){if(r.url)await api.addUrlReference(projectId,r.url)}
+  else if(r.type==='sample'){
+   const sample=SAMPLES.find(x=>x.n===r.id);
+   await api.addSampleReference(projectId,{name:r.name,detail:r.detail,colours:sample?sample.pal:[],patterns:sample?[sample.type,sample.lay]:[r.detail]});
+  }else if(r.type==='html'&&r.html){
+   await api.uploadReference(projectId,new File([r.html],r.name,{type:'text/html'}));
+  }
+  S.serverUploadedRefs[key]=true;
+ }
+ for(const f of S.files){
+  const key='image:'+f.name+':'+f.type;
+  if(!f.file||S.serverUploadedRefs[key])continue;
+  await api.uploadReference(projectId,f.file);
+  S.serverUploadedRefs[key]=true;
+ }
+}
+async function runBackendWorkflow(){
+ if(P.backendResult)return P.backendResult;
+ if(!P.serverProjectId)throw new Error('The DIZENA server project was not created.');
+ const result=await window.__DIZENA_API.workflow(P.serverProjectId);
+ if(result.status!=='completed')throw new Error(result.message||'DIZENA could not complete the AI workflow.');
+ P.backendResult=result;
+ P.limits=[...new Set([...(P.limits||[]),...(result.limits||[])])];
+ P.concepts=(result.concepts||[]).map(c=>({...c,l:c.layout_key,pal:c.palette,lay:c.layout_desc,type:c.type_desc,why:c.rationale}));
+ P.direction=P.concepts[0]||P.direction;
+ if(result.design_document&&result.version_id){
+  P.versions=[{id:result.version_id,serverVersionId:result.version_id,ts:Date.now(),label:'Generated · '+(P.direction?P.direction.name:'DIZENA design'),direction:P.direction,doc:result.design_document}];
+  P.vi=0;
+ }
+ return result;
+}
+const ST={
+ prompt:()=>({s:'done',d:`${P.prompt.trim().split(/\\s+/).length} words received · server project created`}),
+ analyse:()=>{if(!Array.isArray(S.res)||!S.res.length)throw new Error('The AI analysis result is missing');P.analysis=S.res.map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o}));return{s:'done',d:`AI analysis · ${P.analysis.filter(f=>f.st==='Confirmed').length} confirmed, ${P.analysis.filter(f=>f.st==='Unclear').length} unclear, ${P.analysis.filter(f=>f.st==='Missing').length} missing`}},
+ extract:()=>({s:'done',d:`${P.analysis.filter(f=>f.st==='Confirmed'&&!/^refs/.test(f.k)).length} requirements checked against prompt evidence`}),
+ clarify:async()=>{if(P.serverProjectId)await window.__DIZENA_API.saveClarifications(P.serverProjectId,P.answers,true);const q=P.questions,a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} questions answered and saved`}:{s:'skipped',d:'Nothing needed clarifying'}},
+ research:()=>({s:'skipped',d:'Comparable-site research runs in the server workflow only when a research provider is configured.'}),
+ refs:()=>({s:P.refs.length||P.mode===3?'done':'skipped',d:S.refs.length+S.files.length?`${S.refs.length+S.files.length} reference items sent to the DIZENA server`:'No reference attached'}),
+ concepts:async()=>{const r=await runBackendWorkflow();if(!P.versions.length)throw new Error(r.message||'No design version was returned');return{s:'done',d:`${P.concepts.length} AI-generated concepts saved with the generated website`}},
+ brief:async()=>{const b=await window.__DIZENA_API.brief(P.serverProjectId);P.brief=b.brief;P.briefText=b.brief_text||P.backendResult&&P.backendResult.brief_text||'';return{s:'done',d:'Professional brief generated and saved by the server'}},
+ direction:async()=>{const r=await runBackendWorkflow();if(!P.direction||!P.versions.length)throw new Error(r.message||'A design direction or website was not available');return{s:'done',d:`${P.direction.name} · ${P.direction.layout_desc||P.direction.lay||'AI-selected direction'}`}},
+ website:()=>{const v=P.versions[P.vi];if(!v||!v.doc)throw new Error('The server did not return a website design document');return{s:'done',d:`Server-generated responsive design · ${v.doc.groups.reduce((n,g)=>n+g.kids.length,0)} editable layers`}},
+ validate:()=>{const d=P.versions[P.vi].doc,iss=[],K=r=>d.groups.flatMap(g=>g.kids).find(k=>k.r===r),chk=(r,bg,min)=>{const k=K(r);if(!k||!k.st.c)return;(Array.isArray(bg)?bg:[bg]).filter(Boolean).forEach(b=>{const c=ctr(k.st.c,b);if(c<min)iss.push(`${k.name}: contrast ${c.toFixed(1)}:1 (needs ${min}:1)`)})};if(!K('hh')||!K('hh').text.trim())iss.push('Hero heading is empty');const hb=K('hbg');chk('hh',[hb.st.bg,hb.st.bg2],3);chk('hs',[hb.st.bg,hb.st.bg2],4.5);chk('hb',K('hb').st.bg,3);chk('logo',d.bg,4.5);[0,1,2].forEach(i=>{const c=K('c'+i);chk('ct'+i,c.st.bg,3);chk('cb'+i,c.st.bg,4.5)});chk('ft',K('fbar').st.bg,4.5);P.validation={issues:iss,at:Date.now()};return{s:iss.length?'partial':'done',d:iss.length?`${iss.length} contrast warnings`:'Text contrast and required sections checked'}},
+ ready:()=>({s:'done',d:'AI workflow, saved design, and export options are available'})
+};
 const sleep=()=>new Promise(r=>{let d=0;const f=()=>{if(!d){d=1;r()}};requestAnimationFrame(f);setTimeout(f,60)});
 function finalize(){const j=P.journey,open=P.questions.some(q=>!P.answers[q.k]);P.status=open?'needs-clarification':j.some(x=>x.s==='partial'||(x.s==='skipped'&&(x.id==='research'||(x.id==='refs'&&P.mode===1))))?'partial':'completed';const NR='No reference was supplied, so the design was generated from the prompt alone.';if(P.mode===1&&!P.refs.length&&!P.limits.includes(NR))P.limits.push(NR)}
 async function run(){running=true;P.status='processing';P.err=null;if(!P.journey.length)P.journey=MI[P.mode].st.map(id=>({id,label:SL[id],s:'pending',d:''}));P.limits=P.limits||[];drawAll();
@@ -745,7 +784,7 @@ finalize();running=false;P.tab=null;persist();drawAll()}
 /* persistence */
 function persist(){const s=$c('crSave');if(s){s.textContent='Saving…';s.className='mono sv'}clearTimeout(sT);sT=setTimeout(()=>{const s2=$c('crSave');try{localStorage.setItem(PK,JSON.stringify(P,(k,v)=>k==='url'?undefined:v));if(s2){s2.textContent='Saved in this browser · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});s2.className='mono sv ok'}}catch(e){if(s2){s2.textContent='Save failed: browser storage unavailable or full';s2.className='mono sv bad'}}},300)}
 const loadP=()=>{try{const j=JSON.parse(localStorage.getItem(PK));if(j&&j.versions){if(j.status==='processing'){j.status='failed';j.err='Generation was interrupted before it finished.';j.journey.forEach(x=>{if(x.s==='running'||x.s==='pending'){x.s=x.s==='running'?'failed':'pending';if(x.s==='failed')x.d='Interrupted'}})}return j}}catch(e){}return null};
-function sync(){S.prompt=P.prompt;S.ans={...P.answers};S.refs=P.refs.filter(r=>r.type!=='image');S.mode=P.mode}
+function sync(){S.prompt=P.prompt;S.ans={...P.answers};S.refs=P.refs.filter(r=>r.type!=='image');S.mode=P.mode;S.serverProjectId=P.serverProjectId||null;S.serverPrompt=P.prompt;S.serverMode=P.mode}
 /* export UI and packaging */
 let ex={st:'idle',msg:'',kind:'',warn:[]};
 const IC={html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',zip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>'};
@@ -773,7 +812,7 @@ const exPanel=()=>`<section class="exp" id="exBox" aria-label="Export website">$
 function setEx(st,msg,warn){ex.st=st;ex.msg=msg;if(warn)ex.warn=warn;if(ex.studio){const m=$c('xm');if(m)m.textContent=msg;['xdh','xdz'].forEach(i=>{const b=$c(i);if(b)b.disabled=st==='working'})}if(!P)return;const b=$c('exBox');if(b)b.innerHTML=exInner()}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)}
 async function runExport(kind,ov){if(ex.st==='working')return;ex.kind=kind;ex.studio=!!ov;const{v}=ov?{v:ov}:(P?exSrc():{});if(!v){setEx('error','There is no generated website to export yet.');return}
-try{setEx('working','Step 1 of 4: checking the design');await tick();const doc=clone(v.doc),err=checkDoc(doc);if(err.length)throw new Error(err.join(' '));if(ex.sim){ex.sim=false;throw new Error('Simulated packaging failure.')}
+try{setEx('working','Step 1 of 4: checking the design');await tick();const doc=clone(v.doc),err=checkDoc(doc);if(err.length)throw new Error(err.join(' '));if(P&&P.serverProjectId&&v.serverVersionId&&window.__DIZENA_API&&!ov){setEx('working','Preparing the saved DIZENA export');const blob=await window.__DIZENA_API.downloadExport(P.serverProjectId,kind);if(!blob||!blob.size)throw new Error('The server returned an empty export.');const fn='DIZENA_'+slug(doc.name)+(kind==='zip'?'.zip':'.html');setEx('working','Starting the download');await tick();download(blob,fn);setEx('done',`Downloaded ${fn} from the saved server version.`);return}if(ex.sim){ex.sim=false;throw new Error('Simulated packaging failure.')}
 setEx('working','Step 2 of 4: building the website files');await tick();const site=__st.site(doc),nm='DIZENA_'+slug(doc.name),lim=exLimits(doc);let blob,fn;
 if(!site.single||site.files.some(f=>!(f.text||f.b64)))throw new Error('A required file came out empty.');
 if(kind==='html'){blob=new Blob([site.single],{type:'text/html;charset=utf-8'});fn=nm+'.html'}
@@ -874,7 +913,7 @@ return h||'<p class="dim">No reference was supplied.</p>'}
 function pSummary(){const b=P.brief,A=P.analysis.filter(f=>!/^refs/.test(f.k));return`<div class="dgrid"><div><h4>What was understood</h4>${list(A.filter(f=>f.st==='Confirmed').map(f=>`${f.l}: “${esc(f.ev)}”`))}</div><div><h4>What you confirmed</h4>${list(Object.entries(P.answers).map(([k,v])=>`${(A.find(f=>f.k===k)||{l:k}).l}: ${esc(v)}`))}</div><div><h4>What was generated</h4>${list([`Professional brief (8 sections)`,`${P.versions.length} website version${P.versions.length>1?'s':''} · latest: ${esc(P.versions[P.vi].label)}`,`${(P.concepts||[]).length} rule-based concepts`])}</div></div><h4>References that influenced the design</h4>${list(P.refs.map(r=>`${esc(r.type)}: ${esc(r.name)}${r.type==='url'?' (saved, not analysed)':''}`).concat(P.refs.length?[]:['None. The direction came from keyword matching on your prompt.']))}<h4>Still unconfirmed</h4>${list(b.toConfirm.concat(b.deps).map(esc))}<h4>Known limitations</h4>${list([...new Set(['Generation is rule-based in this build; no AI model is connected.',...P.limits])].map(esc))}`}
 function pHistory(){const cm=pv.cmp.map(i=>P.versions[i]).filter(Boolean);return`<div class="row" style="margin:0 0 12px"><button class="gb" data-act="addstudio">Add saved Studio project as a version</button></div><ol class="vl">${P.versions.map((v,i)=>`<li><strong>${esc(v.label)}</strong> ${i===P.vi?tg('Current','tg-c'):''}<span class="mono dim"> ${dtf(v.ts)}</span><br><button class="gb" data-act="restore" data-i="${i}">Restore as current</button><button class="gb" data-act="cmpv" data-i="${i}" aria-pressed="${pv.cmp.includes(i)}">${pv.cmp.includes(i)?'Selected for comparison':'Compare'}</button></li>`).join('')}</ol>${cm.length===2?`<div class="cmp2">${cm.map(v=>`<div><span class="mono">${esc(v.label)}</span><div class="vp">${box(__st.html(v.doc,true),1200,720)}</div></div>`).join('')}</div>`:P.versions.length>1?'<p class="mono dim">Select two versions to compare them side by side.</p>':'<p class="mono dim">Only one version exists. Use Regenerate design to create another.</p>'}<h4>Generation log</h4><ol class="vl">${P.journey.map(j=>`<li><strong>${j.label}</strong> <span class="mono dim">${j.s}${j.ts?' · '+new Date(j.ts).toLocaleTimeString():''}</span>${j.d?`<br><small>${esc(j.d)}</small>`:''}</li>`).join('')}</ol>`}
 /* entry points */
-function start(){ex={st:'idle',msg:'',kind:'',warn:[]};const m=S.mode;pv={dev:'desktop',z:0,ver:null,side:'side',cmp:[],ri:0};editing=false;confirmRe=false;P={id:uid(),mode:m,prompt:S.prompt,created:Date.now(),status:'processing',answers:{...S.ans},refs:MODES[m].refs?[...S.refs.map(clone),...S.files.map(f=>({type:'image',name:f.name,detail:'Image reference',url:f.url}))]:[],questions:MI[m].st.includes('clarify')?S.qs.map(f=>({k:f.k,l:f.l,q:f.q,st:f.st,o:f.o})):[],analysis:null,versions:[],vi:-1,journey:[],limits:[],stale:false};
+function start(){ex={st:'idle',msg:'',kind:'',warn:[]};const m=S.mode;pv={dev:'desktop',z:0,ver:null,side:'side',cmp:[],ri:0};editing=false;confirmRe=false;P={id:uid(),serverProjectId:S.serverProjectId||null,mode:m,prompt:S.prompt,created:Date.now(),status:'processing',answers:{...S.ans},refs:MODES[m].refs?[...S.refs.map(clone),...S.files.map(f=>({type:'image',name:f.name,detail:'Image reference',url:f.url}))]:[],questions:MI[m].st.includes('clarify')?S.qs.map(f=>({k:f.k,l:f.l,q:f.q,st:f.st,o:f.o})):[],analysis:null,versions:[],vi:-1,journey:[],limits:[],stale:false};
 if(location.hash==='#creation')render();else location.hash='creation'}
 function render(){if(!P){const sv=loadP();if(sv){P=sv;sync()}}const e=$c('crEmpty'),b=$c('crBody');e.hidden=!!P;b.hidden=!P;if(!P)return;if(P.status==='processing'&&!running)run();else drawAll()}
 $c('creation').addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='SELECT'||!P)return;act(el.dataset.act,el)});
