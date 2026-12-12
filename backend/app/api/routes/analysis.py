@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.core.security import require_project_owner
 from app.models.analysis import PromptAnalysis
 from app.models.project import Project
+from app.models.reference import Reference
 from app.schemas.analysis import (
     AnalyseRequest,
     AnalysisOut,
@@ -86,7 +87,13 @@ async def analyse_project(
         project.prompt = body.prompt.strip()
 
     try:
-        result = await pa.analyse_prompt(prompt, mode=project.mode)
+        refs_result = await db.execute(
+            select(Reference).where(Reference.project_id == project.id)
+        )
+        ref_names = [ref.name for ref in refs_result.scalars().all()]
+        result = await pa.analyse_prompt(
+            prompt, mode=project.mode, ref_names=ref_names
+        )
     except AIConfigError as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
