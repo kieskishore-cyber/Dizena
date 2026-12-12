@@ -49,19 +49,19 @@ jobs:
           html = Path("frontend/index.html").read_text(encoding="utf-8")
           scripts = []
           for match in re.finditer(
-              r"(<script\\b([^>]*)>)([\\s\\S]*?)</script\\s*>",
+              r"(<script\b([^>]*)>)([\s\S]*?)</script\s*>",
               html,
               flags=re.IGNORECASE,
           ):
               attrs, body = match.group(2), match.group(3)
-              if re.search(r"\\bsrc\\s*=", attrs, flags=re.IGNORECASE):
+              if re.search(r"\bsrc\s*=", attrs, flags=re.IGNORECASE):
                   continue
               if body.strip():
                   scripts.append(body)
           if not scripts:
               raise SystemExit("No inline JavaScript found")
           Path("/tmp/dizena-inline.js").write_text(
-              "\\n;\\n".join(scripts), encoding="utf-8"
+              "\n;\n".join(scripts), encoding="utf-8"
           )
           PY
           node --check /tmp/dizena-inline.js
