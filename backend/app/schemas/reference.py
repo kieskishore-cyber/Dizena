@@ -32,6 +32,13 @@ class UrlReferenceIn(BaseModel):
     url: str = Field(..., min_length=8, max_length=2000)
 
 
+class SampleReferenceIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=500)
+    detail: str = Field(default="", max_length=2000)
+    colours: List[str] = Field(default_factory=list, max_length=8)
+    patterns: List[str] = Field(default_factory=list, max_length=8)
+
+
 class ResearchRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=500)
     limit: int = Field(default=5, ge=1, le=10)

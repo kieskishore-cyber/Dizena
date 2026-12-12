@@ -301,12 +301,12 @@ summary.btn{list-style:none;display:flex;width:max-content;box-sizing:border-box
 <div class="tp" id="tp-file" hidden><p>Upload an HTML file and its colours, fonts and structure are read here. Images are kept as visual references. You can also drop files on this panel.</p><input type="file" id="file" accept=".html,.htm,image/*" multiple></div>
 <div class="refs" id="refs"></div></div>
 </div>
-<aside class="live-box" aria-label="Prompt details"><span class="mono">Details found</span><div class="meter"><div id="meter"></div></div><p class="mono" id="ready" style="margin:0 0 10px"></p><ul id="live"></ul><p class="mono" style="color:var(--dim);margin:14px 0 0">Checked in your browser. Press Ctrl+Enter to analyse.</p></aside>
+<aside class="live-box" aria-label="Prompt details"><span class="mono">Details found</span><div class="meter"><div id="meter"></div></div><p class="mono" id="ready" style="margin:0 0 10px"></p><ul id="live"></ul><p class="mono" style="color:var(--dim);margin:14px 0 0">Use Analyse prompt to run DIZENA AI and review your requirements.</p></aside>
 </div></section>
 
 <section class="page" id="analysis" aria-label="Analysis">
 <h2>What your<br>prompt says</h2>
-<p class="mono" style="color:var(--dim);max-width:60ch">Rule-based check run in this page: each item is matched against your own words. It does not call an AI model or research the web.</p>
+<p class="mono" style="color:var(--dim);max-width:60ch">Analysis is produced by DIZENA AI on the server. Confirmed evidence is checked against the exact words in your prompt.</p>
 <div class="legend mono"><span><i style="background:var(--lime)"></i>Confirmed</span><span><i style="background:var(--uv)"></i>Unclear</span><span><i style="background:var(--coral)"></i>Missing</span></div>
 <div id="nodeBox"></div><div class="facets" id="facets"></div>
 <div class="row"><button class="btn mag ar" id="toQ">Continue</button></div>
@@ -339,7 +339,7 @@ summary.btn{list-style:none;display:flex;width:max-content;box-sizing:border-box
 <div class="sb">
 <aside class="pl" aria-label="Layers"><div class="ph"><span class="mono">Layers</span><span class="seg"><button data-add="text">+Text</button><button data-add="button">+Btn</button><button data-add="image">+Img</button><button data-add="shape">+Shape</button></span></div><div id="lyr"></div></aside>
 <div class="cv" id="cv"><div class="stage" id="stage"><div class="art" id="art"><div id="frm"></div><i class="gd" id="gx"></i><i class="gd" id="gy"></i><div id="sel"></div></div></div>
-<div class="aibar" id="aibar"><div class="mono dim">Studio assistant · rule-based commands, not an AI model</div><div class="aiin"><input id="aiq" aria-label="Instruction for the assistant" placeholder="e.g. Make the hero more minimal"><button class="btn ghost" id="aigo">Preview</button></div><div class="cc" id="aich"></div><div class="mono" id="aim" aria-live="polite"></div><div id="aip" hidden></div></div></div>
+<div class="aibar" id="aibar"><div class="mono dim">DIZENA Studio assistant · AI proposals for saved projects; local quick edits for drafts</div><div class="aiin"><input id="aiq" aria-label="Instruction for the assistant" placeholder="e.g. Make the hero more minimal"><button class="btn ghost" id="aigo">Preview</button></div><div class="cc" id="aich"></div><div class="mono" id="aim" aria-live="polite"></div><div id="aip" hidden></div></div></div>
 <aside class="pr" id="insp" aria-label="Properties"></aside>
 </div></div>
 <dialog id="sdlg" aria-label="Open in Studio"></dialog>
@@ -374,7 +374,7 @@ const FACETS=[
 {k:'scope',l:'Pages and sections',re:/\b(pages?|screens?|sections?|landing|home|pricing|checkout|blog|gallery|contact|about|login)\b/i,vague:/\b(everything|all)\b/i,q:'What should it include?',o:['One landing page','Landing + pricing','Full multi-page site','App screens','Dashboard only']},
 {k:'tech',l:'Technology',re:/\b(react|vue|svelte|html|typescript|tailwind|three\.?js|figma|next\.?js|node|python|flutter)\b/i,vague:/\b(modern stack|latest)\b/i,q:'What should it be built with?',o:['React + TypeScript','Plain HTML/CSS/JS','Figma design only','No preference']}
 ];
-const S={mode:null,files:[],refs:[],prompt:'',res:[],qs:[],ans:{},qi:0};
+const S={mode:null,files:[],refs:[],prompt:'',res:[],qs:[],ans:{},qi:0,serverProjectId:null,serverPrompt:null,serverMode:null,serverRefSignature:null,serverUploadedRefs:{}};
 /* routing */
 const ORDER=['landing','modes','workspace','analysis','clarify','brief','gallery','studio','creation'];
 function route(){let h=location.hash.slice(1);if(!ORDER.includes(h))h='landing';
@@ -390,7 +390,7 @@ $('#portals').innerHTML=MODES.map((m,i)=>`<button class="portal" data-i="${i}"><
 $$('.portal').forEach(p=>{const sh=p.firstElementChild;
 p.onpointermove=e=>{const r=p.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(!RM)sh.style.transform=`rotateY(${(x-.5)*10}deg) rotateX(${(.5-y)*10}deg)`;sh.style.setProperty('--mx',x*100+'%');sh.style.setProperty('--my',y*100+'%')};
 p.onpointerleave=()=>sh.style.transform='';
-p.onclick=()=>{S.mode=+p.dataset.i;location.hash='workspace'}});
+p.onclick=()=>{S.mode=+p.dataset.i;S.serverProjectId=null;S.serverPrompt=null;S.serverMode=null;S.serverRefSignature=null;S.serverUploadedRefs={};location.hash='workspace'}});
 /* workspace */
 function setupWork(){const m=MODES[S.mode];$('#modeLabel').textContent='Mode: '+m.n;$('#drop').style.display=m.refs?'flex':'none';$('#prompt').value=S.prompt||$('#prompt').value;
 $('#prompt').placeholder=S.mode===2?'Paste the prompt you want checked…':'Describe the website, app or visual experience you want to make…'}
@@ -399,7 +399,7 @@ function addFiles(list){[...list].forEach(f=>S.files.push({name:f.name,type:f.ty
 $('#file').onchange=e=>addFiles(e.target.files);
 const dz=$('#drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files)};
 $('#clear').onclick=()=>{$('#prompt').value='';S.files=[];S.refs=[];drawRefs();renderSamples()};
-$('#go').onclick=()=>{const v=$('#prompt').value.trim();if(v.length<8){$('#prompt').focus();$('#prompt').placeholder='Write at least a short sentence first.';return}S.prompt=v;S.ans={};S.qi=0;analyse();if(MODES[S.mode].direct)__cr.start();else location.hash='analysis'};
+$('#go').onclick=async()=>{const v=$('#prompt').value.trim();if(v.length<8){$('#prompt').focus();$('#prompt').placeholder='Write at least a short sentence first.';return}const btn=$('#go'),originalLabel=btn.textContent;btn.disabled=true;btn.textContent='Analysing with DIZENA AI…';$('#ready').textContent='Connecting to the DIZENA AI service…';$('#urlErr').textContent='';try{const api=window.__DIZENA_API;if(!api)throw new Error('DIZENA API adapter did not load.');await api.health();const signature=JSON.stringify({refs:S.refs.map(r=>({type:r.type,name:r.name,id:r.id,url:r.url,detail:r.detail})),images:S.files.map(f=>({name:f.name,type:f.type}))});const same=!!S.serverProjectId&&S.serverPrompt===v&&S.serverMode===S.mode&&S.serverRefSignature===signature;if(!same){const project=await api.createProject(S.mode,v);S.serverProjectId=project.id;S.serverPrompt=v;S.serverMode=S.mode;S.serverRefSignature=signature;S.serverUploadedRefs={}}await syncReferences(S.serverProjectId);const result=await api.analyse(S.serverProjectId);S.prompt=v;S.ans={};S.qi=0;S.res=(result.facets||[]).map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o||[]}));S.qs=(result.questions||[]).map(q=>({k:q.k,l:q.l,q:q.q,o:q.o||[],st:q.st,optional:!!q.optional}));S.serverAnalysis=result;$('#ready').textContent='AI analysis complete · '+S.res.filter(f=>f.st==='Confirmed').length+' confirmed · '+S.res.filter(f=>f.st==='Unclear').length+' unclear · '+S.res.filter(f=>f.st==='Missing').length+' missing';if(MODES[S.mode].direct)__cr.start();else location.hash='analysis'}catch(e){$('#ready').textContent='DIZENA could not analyse this prompt: '+(e&&e.message||'AI service unavailable')}finally{btn.disabled=false;btn.textContent=originalLabel}};
 /* analysis */
 function analyse(){const t=S.prompt,fs=FACETS.map(f=>{const m=t.match(f.re);if(m){const i=m.index,ev=t.slice(Math.max(0,i-30),i+m[0].length+30).trim();return{...f,st:'Confirmed',ev}}
 const v=t.match(f.vague);if(v)return{...f,st:'Unclear',ev:v[0]};return{...f,st:'Missing',ev:''}});
@@ -477,16 +477,16 @@ kinetic:B('left:6%;top:8%;width:88%;height:30%',f)+B('left:38%;top:34%;width:42%
 clean:B('left:12%;top:14%;width:50%;height:12%',f)+B('left:12%;top:34%;width:36%;height:6%',f+'66')+B('left:12%;top:50%;width:76%;height:34%;border-radius:8px',a+'44')};
 return`<div class="th" style="background:${b}">${L[x.l]}</div>`}
 function renderSamples(){const t=$('#prompt').value,r=rank(t),any=r[0].score>0;
-$('#sampleNote').textContent=any?'Ranked by keywords found in your prompt. This is a keyword match, not an AI model.':'Type your prompt and the closest samples rise to the top. You can pick any of them now.';
+$('#sampleNote').textContent=any?'Ranked by keywords found in your prompt. These are reference-gallery matches, not AI-generated design concepts.':'Type your prompt and the closest reference samples rise to the top. You can pick any of them now.';
 $('#samples').innerHTML=r.map((x,i)=>{const on=S.refs.some(q=>q.id===x.n);return`<button class="sample" data-n="${esc(x.n)}" aria-pressed="${on}">${thumb(x)}<b>${x.n}</b><small>${x.lay}</small><span class="sw">${x.pal.map(c=>`<i style="background:${c}"></i>`).join('')}</span>${x.score?`<span class="hit mono">${i==0?'Best match: ':'Matches: '}${esc(x.hits.join(', '))}</span>`:''}</button>`}).join('');
 $$('.sample').forEach(b=>b.onclick=()=>{const x=SAMPLES.find(q=>q.n===b.dataset.n),i=S.refs.findIndex(q=>q.id===x.n);if(i>=0)S.refs.splice(i,1);else S.refs.push({type:'sample',id:x.n,name:x.n,detail:`${x.type}; ${x.lay}; palette ${x.pal.join(' ')}`});drawRefs();renderSamples()})}
 function analyseHtml(t,name){const d=new DOMParser().parseFromString(t,'text/html'),hex=[...new Set((t.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)||[]).map(x=>x.toLowerCase()))].slice(0,6),fonts=[...new Set([...t.matchAll(/font-family\s*:\s*([^;}"]+)/gi)].map(m=>m[1].split(',')[0].replace(/['"]/g,'').trim()).filter(Boolean))].slice(0,3);
 return{type:'html',name,hex,html:t.length<250000?cleanHtml(t):'',detail:`${(d.title||'Untitled').trim()}; ${d.querySelectorAll('section,header,footer,nav,main').length} sections, ${d.querySelectorAll('h1,h2,h3').length} headings; colours ${hex.join(' ')||'none found'}; fonts ${fonts.join(', ')||'none found'}`}}
-function addFiles(list){[...list].forEach(f=>{if(/\.html?$/i.test(f.name)||f.type==='text/html'){const r=new FileReader();r.onload=()=>{S.refs.push(analyseHtml(String(r.result),f.name));drawRefs()};r.readAsText(f)}else if(f.type.startsWith('image/'))S.files.push({name:f.name,type:f.type,url:URL.createObjectURL(f)})});drawRefs()}
+function addFiles(list){[...list].forEach(f=>{if(/\.html?$/i.test(f.name)||f.type==='text/html'){const r=new FileReader();r.onload=()=>{S.refs.push(analyseHtml(String(r.result),f.name));drawRefs()};r.readAsText(f)}else if(f.type.startsWith('image/'))S.files.push({name:f.name,type:f.type,url:URL.createObjectURL(f),file:f})});drawRefs()}
 function drawRefs(){$('#refs').innerHTML=S.refs.map((r,i)=>`<span class="ref f"><b class="mono">${esc(r.type)}</b> ${esc(r.name)}<br><small>${esc(r.detail)}</small><button class="x" data-r="${i}" aria-label="Remove ${esc(r.name)}">×</button></span>`).join('')+S.files.map((f,i)=>`<span class="ref"><img alt="${esc(f.name)}" src="${f.url}"><button class="x" data-i="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
 $$('#refs .x').forEach(b=>b.onclick=()=>{b.dataset.r!==undefined?S.refs.splice(+b.dataset.r,1):S.files.splice(+b.dataset.i,1);drawRefs();renderSamples()})}
 $$('.tab').forEach(b=>b.onclick=()=>{$$('.tab').forEach(x=>x.classList.toggle('on',x===b));['samples','url','file'].forEach(k=>$('#tp-'+k).hidden=k!==b.dataset.t)});
-$('#urlAdd').onclick=()=>{try{const u=new URL($('#urlIn').value.trim());if(!/^https?:$/.test(u.protocol))throw 0;const n=$('#urlNote').value.trim();S.refs.push({type:'url',name:u.hostname,detail:u.href+(n?' — take: '+n:'')+' (link only, not opened here)'});$('#urlIn').value='';$('#urlNote').value='';$('#urlErr').textContent='';drawRefs()}catch(e){$('#urlErr').textContent='Enter a full address starting with https://'}};
+$('#urlAdd').onclick=()=>{try{const u=new URL($('#urlIn').value.trim());if(!/^https?:$/.test(u.protocol))throw 0;const n=$('#urlNote').value.trim();S.refs.push({type:'url',url:u.href,note:n,name:u.hostname,detail:u.href+(n?' — take: '+n:'')+' (queued for backend inspection)'});$('#urlIn').value='';$('#urlNote').value='';$('#urlErr').textContent='';drawRefs()}catch(e){$('#urlErr').textContent='Enter a full address starting with https://'}};
 const EX=['A portfolio website for a freelance architect in Chennai, editorial and minimal, black and white, with a projects gallery and contact page, built in React','A mobile app for farmers to sell vegetables directly to shopkeepers, simple and friendly, green palette, with login and order screens','A dashboard for a data centre team to track cooling and energy, dark and technical, one page'],EL=['Architect portfolio','Farmer marketplace app','Cooling dashboard'];
 $('#chips').innerHTML=EL.map((e,i)=>`<button class="chip" data-i="${i}">${e}</button>`).join('');
 $$('.chip').forEach(c=>c.onclick=()=>{$('#prompt').value=EX[+c.dataset.i];$('#prompt').focus();live()});
@@ -676,7 +676,31 @@ el('xcode').onclick=()=>{let dl=el('cdlg');if(!dl){dl=document.createElement('di
 /* rule-based assistant: previews changes on a copy, applies only on confirmation, undoable */
 ['Make the hero more minimal','Change the colour palette to warm earth tones','Improve the typography hierarchy','Make this section more premium','Rearrange the content into a cleaner layout'].forEach(t=>{const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>{el('aiq').value=t;assist(t)};el('aich').appendChild(b)});
 const aim=m=>el('aim').textContent=m;
-function assist(q){if(pend)return;const t=q.toLowerCase(),d=cl(D),log=[],r0=sel&&loc(d,sel);let scope=null;
+async function assist(q){
+ if(pend)return;
+ const project=window.__cr&&window.__cr.peek?window.__cr.peek():null;
+ const current=project&&project.versions&&project.versions[project.vi];
+ if(!project||!project.serverProjectId||!current||!current.serverVersionId||!window.__DIZENA_API){
+  assistLocal(q);
+  return;
+ }
+ const instruction=String(q||'').trim();
+ if(instruction.length<3){aim('Describe the change you want DIZENA AI to make.');return}
+ aim('Saving the current Studio edit and preparing an AI proposal…');
+ try{
+  const base=await window.__DIZENA_API.saveDesign(project.serverProjectId,current.serverVersionId,D,true);
+  if(window.__cr.addServerVersion)window.__cr.addServerVersion(base);
+  const proposal=await window.__DIZENA_API.refine(project.serverProjectId,instruction,base.id);
+  pend={doc:proposal.design_document,log:[proposal.summary,...(proposal.notes||[])],q:instruction,serverProposalId:proposal.id,baseVersionId:base.id};
+  aim('DIZENA AI proposed: '+proposal.summary+'. Nothing changes until you apply it.');
+  el('aip').hidden=false;
+  el('aip').innerHTML='<ul>'+pend.log.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><button class="gb" id="aiap">Apply changes</button><button class="gb" id="aidc">Discard</button>';
+  drawAll();
+ }catch(error){
+  aim('DIZENA AI refinement failed: '+(error&&error.message||'AI service unavailable')+'. Your current design is unchanged.');
+ }
+}
+function assistLocal(q){if(pend)return;const t=q.toLowerCase(),d=cl(D),log=[],r0=sel&&loc(d,sel);let scope=null;
 const gm=[['hero',['Hero','Images','Buttons']],['header',['Header']],['nav',['Navigation']],['footer',['Footer']],['content',['Content']],['button',['Buttons']],['image',['Images']]].find(([w])=>t.includes(w));
 if(gm)scope=new Set(d.groups.filter(g=>gm[1].includes(g.name)).flatMap(g=>g.kids.map(k=>k.id)));else if(r0)scope=new Set(r0.k?[r0.k.id]:r0.g.kids.map(k=>k.id));
 const L=d.groups.flatMap(g=>g.kids),R=(re,fn,msg)=>{const ks=L.filter(k=>k.r&&re.test(k.r)&&(!scope||scope.has(k.id)));ks.forEach(fn);if(ks.length)log.push(`${msg} (${ks.length} layer${ks.length>1?'s':''})`)},p=d.pal;
@@ -689,7 +713,7 @@ else{aim('I only understand a few commands so far: minimal, warm earth tones / d
 if(!log.length){aim('Nothing to change in that scope. Select a generated layer or name a section such as the hero.');return}
 pend={doc:d,log,q};aim(`Previewing “${q}”. Nothing is saved until you apply it.`);el('aip').hidden=false;el('aip').innerHTML=`<ul>${log.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button class="gb" id="aiap">Apply changes</button><button class="gb" id="aidc">Discard</button>`;drawAll()}
 el('aigo').onclick=()=>assist(el('aiq').value);el('aiq').addEventListener('keydown',e=>{if(e.key==='Enter')assist(e.target.value)});
-el('aip').addEventListener('click',e=>{if(e.target.id==='aiap'&&pend){D=pend.doc;pend=null;commit('ai'+Date.now());aim('Applied. Use Undo to step back.')}else if(e.target.id==='aidc'){pend=null;aim('Discarded. Your design is unchanged.')}else return;el('aip').hidden=true;drawAll()});
+el('aip').addEventListener('click',async e=>{if(e.target.id==='aiap'&&pend){const proposal=pend; if(proposal.serverProposalId){e.target.disabled=true;try{const project=window.__cr&&window.__cr.peek?window.__cr.peek():null;if(!project||!project.serverProjectId)throw new Error('The active project is no longer available.');const applied=await window.__DIZENA_API.applyRefinement(project.serverProjectId,proposal.serverProposalId);D=applied.version.design_document;if(window.__cr.addServerVersion)window.__cr.addServerVersion(applied.version);pend=null;commit('ai'+Date.now());aim('AI refinement applied and saved as a new server version.')}catch(error){e.target.disabled=false;aim('Could not apply the AI proposal: '+(error&&error.message||'unknown error'));return}}else{D=proposal.doc;pend=null;commit('ai'+Date.now());aim('Applied. Use Undo to step back.')}}else if(e.target.id==='aidc'){const proposal=pend;if(proposal&&proposal.serverProposalId){e.target.disabled=true;try{const project=window.__cr&&window.__cr.peek?window.__cr.peek():null;if(project&&project.serverProjectId)await window.__DIZENA_API.discardRefinement(project.serverProjectId,proposal.serverProposalId)}catch(error){aim('Proposal dismissed locally, but server discard failed: '+(error&&error.message||'unknown error'))}}pend=null;if(!el('aim').textContent.startsWith('Proposal dismissed locally'))aim('Discarded. Your design is unchanged.')}else return;el('aip').hidden=true;drawAll()});
 /* open / restore */
 function ready(){el('stEmpty').hidden=true;el('stu').hidden=false;fit();drawAll();if(S.focusAI){S.focusAI=false;setTimeout(()=>el('aiq').focus(),50)}if(!el('ps').textContent||el('ps').textContent==='Not saved')saveSoon()}
 function fresh(c){D=c.groups?c:buildDoc(c);sel=null;dv='desktop';H=[JSON.stringify(D)];hi=0;pend=null;ready();saveSoon()}
@@ -698,7 +722,7 @@ if(c){if(sv||D){const dl=el('sdlg');dl.innerHTML=`<h3 style="font:800 22px Syne,
 dl.querySelector('#sdk').onclick=()=>{dl.close();if(!D){D=sv.D;dv=sv.dv||'desktop';H=[JSON.stringify(D)];hi=0}ready()};dl.querySelector('#sdn').onclick=()=>{dl.close();fresh(c)};dl.showModal()}else fresh(c)}
 else if(D)ready();else if(sv){D=sv.D;dv=sv.dv||'desktop';H=[JSON.stringify(D)];hi=0;ready()}else{el('stu').hidden=true;el('stEmpty').hidden=false}}};
 })();
-/* ===== DIZENA Your Creation: unified output page. Rule-based generation (no AI model); statuses reflect what actually ran ===== */
+/* ===== DIZENA Your Creation: backend AI workflow with saved, editable design versions ===== */
 function cleanHtml(t){const d=new DOMParser().parseFromString(t,'text/html');d.querySelectorAll('script,iframe,object,embed,base,form,meta[http-equiv]').forEach(n=>n.remove());d.querySelectorAll('*').forEach(n=>{[...n.attributes].forEach(a=>{if(/^on/i.test(a.name)||(/^(src|action|formaction)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))n.removeAttribute(a.name)});if(n.tagName==='A')n.setAttribute('href','#')});return'<!doctype html>'+d.documentElement.outerHTML}
 (()=>{const PK='dizena:project:v1',VW={desktop:1200,tablet:768,mobile:390},VH={desktop:720,tablet:1024,mobile:780};
 let P=null,pv={dev:'desktop',z:0,ver:null,side:'side',cmp:[],ri:0},running=false,sT=0,editing=false,confirmRe=false;
@@ -724,28 +748,67 @@ const qs=[...P.questions].sort((a,b)=>(a.st==='Missing'?0:1)-(b.st==='Missing'?0
 return{purpose:f('purpose').ev||ans.purpose||null,audience:f('audience').ev||ans.audience||null,objective:f('goal').ev||ans.goal||null,confirmed,conflicts,unclear:open.filter(q=>q.st==='Unclear').map(q=>({l:q.l,v:(A.find(x=>x.k===q.k)||{}).ev||''})),missing:open.filter(q=>q.st==='Missing').map(q=>q.l),deps,pages,comps,tech,qs,constraints:A.filter(x=>x.st==='Confirmed'&&['tech','colour','scope'].includes(x.k)).map(x=>`${x.l}: ${x.ev}`),assumptions:as,toConfirm:open.map(q=>q.l)}}
 function briefText(b){const L=[`PROJECT BRIEF · ${P.versions[P.vi]?P.versions[P.vi].doc.name:'Untitled project'}`,'','1. Project overview',`Purpose: ${b.purpose||'Not stated'}`,`Audience: ${b.audience||'Not stated'}`,`Main objective: ${b.objective||'Not stated'}`,`Original prompt: ${P.prompt}`,'','2. Confirmed requirements',...(b.confirmed.length?b.confirmed.map(c=>`- ${c.l}: ${c.v} (from ${c.src})`):['- None']),'','3. Unclear requirements',...(b.unclear.map(u=>`- ${u.l}: ${u.v||'vague'}`).concat(b.conflicts.map(c=>`- Possible conflict: ${c}`))),...(b.unclear.length||b.conflicts.length?[]:['- None']),'','4. Missing information',...(b.missing.concat(b.deps).map(m=>`- ${m}`)),'','5. Deliverables checklist',`- Pages: ${b.pages.join(', ')||'not named'}`,`- Components and functions mentioned: ${b.comps.join(', ')||'none'}`,'- Website design with desktop, tablet and mobile layouts (generated)','- Editable design document (generated)','','6. Design and technical direction',`- Direction: ${P.direction.name} · ${P.direction.lay} · ${P.direction.type}`,`- Palette: ${P.direction.pal.join(' ')}`,`- Technology: ${b.tech||'Not specified'}`,'','7. Clarification questions',...b.qs.map(q=>`- [${P.answers[q.k]?'Answered':'Unanswered'}] ${q.q}${P.answers[q.k]?' → '+P.answers[q.k]:''}`),'','8. Constraints and assumptions',...b.constraints.map(c=>`- Constraint (confirmed): ${c}`),...b.assumptions.map(a=>`- Assumption: ${a}`),...b.toConfirm.map(t=>`- To confirm: ${t}`)];return L.join('\n')}
 /* stages */
-const ST={prompt:()=>({s:'done',d:`${P.prompt.trim().split(/\s+/).length} words received`}),
-analyse:()=>{if(!Array.isArray(S.res)||!S.res.length)throw new Error('The analysis result is missing');P.analysis=S.res.map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o}));const n=P.analysis;return{s:'done',d:`${n.filter(f=>f.st==='Confirmed').length} confirmed, ${n.filter(f=>f.st==='Unclear').length} unclear, ${n.filter(f=>f.st==='Missing').length} missing (keyword rules, not an AI model)`}},
-extract:()=>({s:'done',d:`${P.analysis.filter(f=>f.st==='Confirmed'&&!/^refs/.test(f.k)).length} requirements found in your own words`}),
-clarify:()=>{const q=P.questions,a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} questions answered`}:{s:'skipped',d:'Nothing needed clarifying'}},
-research:()=>{P.limits.push('Research was not performed: no research service is connected in this build, so no websites were searched or fetched.');return{s:'skipped',d:'No research service is connected, so nothing was searched or fetched'}},
-refs:async()=>{const R=P.refs;if(!R.length)return{s:'skipped',d:P.mode===1?'No reference was supplied':'No reference was supplied; concepts below are rule-based'};let n=0,l=0;for(const r of R){if(r.type==='image'&&r.url&&!r.thumb)r.thumb=await thumb(r.url);if(r.type==='url')l++;else n++}if(l)P.limits.push('Reference links were saved but not opened: this build cannot fetch other websites.');return{s:n?'done':'partial',d:`${n} inspected${l?`, ${l} link${l>1?'s':''} saved but not opened`:''}`}},
-concepts:()=>{P.concepts=concepts();return{s:'done',d:`${P.concepts.length} rule-based concepts (catalogue directions ranked by your keywords)`}},
-brief:()=>{if(!P.direction)P.direction=(P.concepts||concepts())[0];P.brief=buildBrief();return{s:'done',d:'8 sections built from your prompt and answers'}},
-direction:()=>{const cs=P.concepts||concepts();let d=cs[0];if(P.mode===1){const rs=P.refs.find(r=>r.type==='sample');if(rs)d=cs.find(c=>c.name===rs.id)||d}P.direction=d;return{s:'done',d:`${d.name} (${d.role.toLowerCase()})`}},
-website:()=>{const doc=__st.build(P.direction);P.versions.push({id:uid(),ts:Date.now(),label:'Generated · '+P.direction.name,direction:P.direction,doc});P.vi=P.versions.length-1;return{s:'done',d:`${doc.groups.reduce((n,g)=>n+g.kids.length,0)} editable layers on three responsive layouts`}},
-validate:()=>{const d=P.versions[P.vi].doc,iss=[],K=r=>d.groups.flatMap(g=>g.kids).find(k=>k.r===r),chk=(r,bg,min)=>{const k=K(r);if(!k||!k.st.c)return;(Array.isArray(bg)?bg:[bg]).filter(Boolean).forEach(b=>{const c=ctr(k.st.c,b);if(c<min)iss.push(`${k.name}: contrast ${c.toFixed(1)}:1 (needs ${min}:1)`)})};
-if(!K('hh')||!K('hh').text.trim())iss.push('Hero heading is empty');const hb=K('hbg');chk('hh',[hb.st.bg,hb.st.bg2],3);chk('hs',[hb.st.bg,hb.st.bg2],4.5);chk('hb',K('hb').st.bg,3);chk('logo',d.bg,4.5);[0,1,2].forEach(i=>{const c=K('c'+i);chk('ct'+i,c.st.bg,3);chk('cb'+i,c.st.bg,4.5)});chk('ft',K('fbar').st.bg,4.5);P.validation={issues:iss,at:Date.now()};return{s:iss.length?'partial':'done',d:iss.length?`${iss.length} contrast warning${iss.length>1?'s':''}`:'Text contrast and required sections checked'}},
-ready:()=>({s:'done',d:'Results available in the tabs'})};
+async function syncReferences(projectId){
+ const api=window.__DIZENA_API;
+ if(!api)throw new Error('DIZENA API adapter did not load.');
+ S.serverUploadedRefs=S.serverUploadedRefs||{};
+ for(const r of (MODES[S.mode]&&MODES[S.mode].refs?S.refs:[])){
+  const key=r.type==='url'?'url:'+r.url:r.type==='sample'?'sample:'+r.id:r.type==='html'?'html:'+r.name:null;
+  if(!key||S.serverUploadedRefs[key])continue;
+  if(r.type==='url'){if(r.url)await api.addUrlReference(projectId,r.url)}
+  else if(r.type==='sample'){
+   const sample=SAMPLES.find(x=>x.n===r.id);
+   await api.addSampleReference(projectId,{name:r.name,detail:r.detail,colours:sample?sample.pal:[],patterns:sample?[sample.type,sample.lay]:[r.detail]});
+  }else if(r.type==='html'&&r.html){
+   await api.uploadReference(projectId,new File([r.html],r.name,{type:'text/html'}));
+  }
+  S.serverUploadedRefs[key]=true;
+ }
+ for(const f of (MODES[S.mode]&&MODES[S.mode].refs?S.files:[])){
+  const key='image:'+f.name+':'+f.type;
+  if(!f.file||S.serverUploadedRefs[key])continue;
+  await api.uploadReference(projectId,f.file);
+  S.serverUploadedRefs[key]=true;
+ }
+}
+async function runBackendWorkflow(){
+ if(P.backendResult)return P.backendResult;
+ if(!P.serverProjectId)throw new Error('The DIZENA server project was not created.');
+ const result=await window.__DIZENA_API.workflow(P.serverProjectId);
+ if(result.status!=='completed')throw new Error(result.message||'DIZENA could not complete the AI workflow.');
+ P.backendResult=result;
+ P.limits=[...new Set([...(P.limits||[]),...(result.limits||[])])];
+ P.concepts=(result.concepts||[]).map(c=>({...c,l:c.layout_key,pal:c.palette,lay:c.layout_desc,type:c.type_desc,why:c.rationale}));
+ P.direction=P.concepts[0]||P.direction;
+ if(result.design_document&&result.version_id){
+  P.versions=[{id:result.version_id,serverVersionId:result.version_id,ts:Date.now(),label:'Generated · '+(P.direction?P.direction.name:'DIZENA design'),direction:P.direction,doc:result.design_document}];
+  P.vi=0;
+ }
+ return result;
+}
+const ST={
+ prompt:()=>({s:'done',d:`${P.prompt.trim().split(/\s+/).length} words received · server project created`}),
+ analyse:()=>{if(!Array.isArray(S.res)||!S.res.length)throw new Error('The AI analysis result is missing');P.analysis=S.res.map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o}));return{s:'done',d:`AI analysis · ${P.analysis.filter(f=>f.st==='Confirmed').length} confirmed, ${P.analysis.filter(f=>f.st==='Unclear').length} unclear, ${P.analysis.filter(f=>f.st==='Missing').length} missing`}},
+ extract:()=>({s:'done',d:`${P.analysis.filter(f=>f.st==='Confirmed'&&!/^refs/.test(f.k)).length} requirements checked against prompt evidence`}),
+ clarify:async()=>{if(P.serverProjectId)await window.__DIZENA_API.saveClarifications(P.serverProjectId,P.answers,true);const q=P.questions.filter(x=>!x.optional),a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} required questions answered and saved`}:{s:'skipped',d:'Nothing required clarifying'}},
+ research:()=>({s:'skipped',d:'Comparable-site research runs in the server workflow only when a research provider is configured.'}),
+ refs:()=>({s:P.refs.length||P.mode===3?'done':'skipped',d:S.refs.length+S.files.length?`${S.refs.length+S.files.length} reference items sent to the DIZENA server`:'No reference attached'}),
+ concepts:async()=>{const r=await runBackendWorkflow();if(!P.versions.length)throw new Error(r.message||'No design version was returned');return{s:'done',d:`${P.concepts.length} AI-generated concepts saved with the generated website`}},
+ brief:async()=>{const b=await window.__DIZENA_API.brief(P.serverProjectId);P.brief=b.brief;P.briefText=b.brief_text||P.backendResult&&P.backendResult.brief_text||'';return{s:'done',d:'Professional brief generated and saved by the server'}},
+ direction:async()=>{const r=await runBackendWorkflow();if(!P.direction||!P.versions.length)throw new Error(r.message||'A design direction or website was not available');return{s:'done',d:`${P.direction.name} · ${P.direction.layout_desc||P.direction.lay||'AI-selected direction'}`}},
+ website:()=>{const v=P.versions[P.vi];if(!v||!v.doc)throw new Error('The server did not return a website design document');return{s:'done',d:`Server-generated responsive design · ${v.doc.groups.reduce((n,g)=>n+g.kids.length,0)} editable layers`}},
+ validate:()=>{const d=P.versions[P.vi].doc,iss=[],K=r=>d.groups.flatMap(g=>g.kids).find(k=>k.r===r),chk=(r,bg,min)=>{const k=K(r);if(!k||!k.st.c)return;(Array.isArray(bg)?bg:[bg]).filter(Boolean).forEach(b=>{const c=ctr(k.st.c,b);if(c<min)iss.push(`${k.name}: contrast ${c.toFixed(1)}:1 (needs ${min}:1)`)})};if(!K('hh')||!K('hh').text.trim())iss.push('Hero heading is empty');const hb=K('hbg');chk('hh',[hb.st.bg,hb.st.bg2],3);chk('hs',[hb.st.bg,hb.st.bg2],4.5);chk('hb',K('hb').st.bg,3);chk('logo',d.bg,4.5);[0,1,2].forEach(i=>{const c=K('c'+i);chk('ct'+i,c.st.bg,3);chk('cb'+i,c.st.bg,4.5)});chk('ft',K('fbar').st.bg,4.5);P.validation={issues:iss,at:Date.now()};return{s:iss.length?'partial':'done',d:iss.length?`${iss.length} contrast warnings`:'Text contrast and required sections checked'}},
+ ready:()=>({s:'done',d:'AI workflow, saved design, and export options are available'})
+};
 const sleep=()=>new Promise(r=>{let d=0;const f=()=>{if(!d){d=1;r()}};requestAnimationFrame(f);setTimeout(f,60)});
-function finalize(){const j=P.journey,open=P.questions.some(q=>!P.answers[q.k]);P.status=open?'needs-clarification':j.some(x=>x.s==='partial'||(x.s==='skipped'&&(x.id==='research'||(x.id==='refs'&&P.mode===1))))?'partial':'completed';const NR='No reference was supplied, so the design was generated from the prompt alone.';if(P.mode===1&&!P.refs.length&&!P.limits.includes(NR))P.limits.push(NR)}
+function finalize(){const j=P.journey,open=P.questions.some(q=>!q.optional&&!P.answers[q.k]);P.status=open?'needs-clarification':j.some(x=>x.s==='partial'||(x.s==='skipped'&&(x.id==='research'||(x.id==='refs'&&P.mode===1))))?'partial':'completed';const NR='No reference was supplied, so the design was generated from the prompt alone.';if(P.mode===1&&!P.refs.length&&!P.limits.includes(NR))P.limits.push(NR)}
 async function run(){running=true;P.status='processing';P.err=null;if(!P.journey.length)P.journey=MI[P.mode].st.map(id=>({id,label:SL[id],s:'pending',d:''}));P.limits=P.limits||[];drawAll();
 for(const j of P.journey){if(['done','skipped','partial'].includes(j.s))continue;j.s='running';drawJourney();await sleep();try{const o=await ST[j.id]();j.s=o.s;j.d=o.d;j.ts=Date.now()}catch(e){j.s='failed';j.d=String(e&&e.message||e);P.status='failed';P.err=j.d;running=false;persist();drawAll();return}drawJourney()}
 finalize();running=false;P.tab=null;persist();drawAll()}
 /* persistence */
 function persist(){const s=$c('crSave');if(s){s.textContent='Saving…';s.className='mono sv'}clearTimeout(sT);sT=setTimeout(()=>{const s2=$c('crSave');try{localStorage.setItem(PK,JSON.stringify(P,(k,v)=>k==='url'?undefined:v));if(s2){s2.textContent='Saved in this browser · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});s2.className='mono sv ok'}}catch(e){if(s2){s2.textContent='Save failed: browser storage unavailable or full';s2.className='mono sv bad'}}},300)}
 const loadP=()=>{try{const j=JSON.parse(localStorage.getItem(PK));if(j&&j.versions){if(j.status==='processing'){j.status='failed';j.err='Generation was interrupted before it finished.';j.journey.forEach(x=>{if(x.s==='running'||x.s==='pending'){x.s=x.s==='running'?'failed':'pending';if(x.s==='failed')x.d='Interrupted'}})}return j}}catch(e){}return null};
-function sync(){S.prompt=P.prompt;S.ans={...P.answers};S.refs=P.refs.filter(r=>r.type!=='image');S.mode=P.mode}
+function sync(){S.prompt=P.prompt;S.ans={...P.answers};S.refs=P.refs.filter(r=>r.type!=='image');S.mode=P.mode;S.serverProjectId=P.serverProjectId||null;S.serverPrompt=P.prompt;S.serverMode=P.mode}
 /* export UI and packaging */
 let ex={st:'idle',msg:'',kind:'',warn:[]};
 const IC={html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',zip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>'};
@@ -773,7 +836,7 @@ const exPanel=()=>`<section class="exp" id="exBox" aria-label="Export website">$
 function setEx(st,msg,warn){ex.st=st;ex.msg=msg;if(warn)ex.warn=warn;if(ex.studio){const m=$c('xm');if(m)m.textContent=msg;['xdh','xdz'].forEach(i=>{const b=$c(i);if(b)b.disabled=st==='working'})}if(!P)return;const b=$c('exBox');if(b)b.innerHTML=exInner()}
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)}
 async function runExport(kind,ov){if(ex.st==='working')return;ex.kind=kind;ex.studio=!!ov;const{v}=ov?{v:ov}:(P?exSrc():{});if(!v){setEx('error','There is no generated website to export yet.');return}
-try{setEx('working','Step 1 of 4: checking the design');await tick();const doc=clone(v.doc),err=checkDoc(doc);if(err.length)throw new Error(err.join(' '));if(ex.sim){ex.sim=false;throw new Error('Simulated packaging failure.')}
+try{setEx('working','Step 1 of 4: checking the design');await tick();const doc=clone(v.doc),err=checkDoc(doc);if(err.length)throw new Error(err.join(' '));if(P&&P.serverProjectId&&v.serverVersionId&&window.__DIZENA_API&&!ov){setEx('working','Preparing the saved DIZENA export');const blob=await window.__DIZENA_API.downloadExport(P.serverProjectId,kind);if(!blob||!blob.size)throw new Error('The server returned an empty export.');const fn='DIZENA_'+slug(doc.name)+(kind==='zip'?'.zip':'.html');setEx('working','Starting the download');await tick();download(blob,fn);setEx('done',`Downloaded ${fn} from the saved server version.`);return}if(ex.sim){ex.sim=false;throw new Error('Simulated packaging failure.')}
 setEx('working','Step 2 of 4: building the website files');await tick();const site=__st.site(doc),nm='DIZENA_'+slug(doc.name),lim=exLimits(doc);let blob,fn;
 if(!site.single||site.files.some(f=>!(f.text||f.b64)))throw new Error('A required file came out empty.');
 if(kind==='html'){blob=new Blob([site.single],{type:'text/html;charset=utf-8'});fn=nm+'.html'}
@@ -788,7 +851,26 @@ function exPreview(){const{v}=exSrc();let site;try{const err=checkDoc(v.doc);if(
 let dl=$c('exDlg');if(!dl){dl=document.createElement('dialog');dl.id='exDlg';dl.setAttribute('aria-label','Export preview');document.body.appendChild(dl)}
 dl.innerHTML=`<div class="exdh"><span class="mono">This is the exact file Download HTML saves. Scripts run only inside this isolated frame.</span><button class="gb" id="exDx">Close</button></div><iframe sandbox="allow-scripts" title="Export preview" srcdoc="${esc(site.single)}"></iframe>`;$c('exDx').onclick=()=>dl.close();dl.showModal()}
 /* actions */
-function newVersion(dir,label,doc){P.direction=dir;P.versions.push({id:uid(),ts:Date.now(),label,direction:dir,doc:doc||__st.build(dir)});P.vi=P.versions.length-1;pv.ver=null;P.stale=false;persist()}
+let serverVersionQueue=Promise.resolve();
+function queueServerVersion(version){
+ if(!P.serverProjectId||!window.__DIZENA_API)return;
+ const anchor=[...P.versions].reverse().find(v=>v.serverVersionId);
+ if(!anchor){version.serverSaveStatus='unsaved';return}
+ version.serverSaveStatus='saving';
+ serverVersionQueue=serverVersionQueue.then(async()=>{
+  const saved=await window.__DIZENA_API.saveDesign(P.serverProjectId,anchor.serverVersionId,version.doc,true);
+  version.id=saved.id;version.serverVersionId=saved.id;version.versionNumber=saved.version_number;version.serverSaveStatus='saved';persist();
+ }).catch(error=>{
+  version.serverSaveStatus='failed';
+  P.limits=[...new Set([...(P.limits||[]),'A Studio/version change could not be saved to the server: '+(error&&error.message||'save failed')])];
+  persist();msg('This version is saved in this browser, but server sync failed.');
+ });
+}
+function newVersion(dir,label,doc){
+ P.direction=dir;
+ const version={id:uid(),ts:Date.now(),label,direction:dir,doc:doc||__st.build(dir),serverVersionId:null};
+ P.versions.push(version);P.vi=P.versions.length-1;pv.ver=null;P.stale=false;persist();queueServerVersion(version);
+}
 function msg(t){const m=$c('crMsg');if(m){m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)}}
 async function cp(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('The browser blocked copying. Nothing was exported.')}}
 const curText=()=>P.briefText||briefText(P.brief);
@@ -800,14 +882,14 @@ case'dev':pv.dev=dsr.d;drawPanel();break;case'zi':pv.z=Math.min(2,(pv.z||curZ())
 case'refresh':document.querySelectorAll('#crPanel iframe').forEach(f=>{const s=f.srcdoc;f.srcdoc='';f.srcdoc=s});break;
 case'fs':$c('vwrap').classList.toggle('fs');layout();break;
 case'studio':if(v)__st.open(clone(v.doc),'creation');break;case'refine':if(v){S.focusAI=true;__st.open(clone(v.doc),'creation')}break;
-case'save':persist();msg('Project saved to this browser.');break;
+case'save':{persist();const current=P.versions[P.vi];if(P.serverProjectId&&current&&current.serverVersionId){msg('Saving project to your DIZENA account…');window.__DIZENA_API.saveDesign(P.serverProjectId,current.serverVersionId,current.doc,false).then(saved=>{current.serverVersionId=saved.id;current.serverSaveStatus='saved';persist();msg('Project saved to the DIZENA server.')}).catch(error=>msg('Saved locally; server save failed: '+(error&&error.message||'unknown error')))}else msg('Project saved to this browser.');break}
 case'copy':cp(curText(),'Professional brief copied.');break;case'export':cp('# '+(P.versions[P.vi]?P.versions[P.vi].doc.name:'Project')+'\n\n'+curText(),'Brief copied as Markdown. File downloads are not available in this preview.');break;
 case'regen':{const cs=P.concepts||concepts(),i=(cs.findIndex(c=>c.name===P.direction.name)+1)%cs.length;if(cs.length<2){msg('Only one direction is available for this prompt.');break}newVersion(cs[i],'Regenerated · '+cs[i].name);drawAll();msg('New version generated with '+cs[i].name+'.');break}
 case'regsec':{const n=$c('secSel').value,fresh=__st.build(P.direction),doc=clone(P.versions[P.vi].doc),i=doc.groups.findIndex(g=>g.name===n),j=fresh.groups.findIndex(g=>g.name===n);if(i>=0&&j>=0){doc.groups[i]=fresh.groups[j];newVersion(P.direction,'Regenerated section · '+n,doc);drawAll();msg(n+' section regenerated as a new version.')}break}
 case'usedir':{const c=(P.concepts||concepts())[+dsr.i];newVersion(c,'Direction · '+c.name);drawAll();msg('New version generated with '+c.name+'.');break}
 case'retry':if(!running){P.journey.forEach(j=>{if(j.s==='failed')j.s='pending'});run()}break;
 case'ver':pv.ver=+el.value;drawPanel();break;
-case'restore':P.vi=+dsr.i;pv.ver=null;persist();drawAll();msg('Version restored as current.');break;
+case'restore':{const target=P.versions[+dsr.i];if(P.serverProjectId&&target&&target.serverVersionId){msg('Restoring the saved server version…');window.__DIZENA_API.restoreVersion(P.serverProjectId,target.serverVersionId).then(saved=>{const restored={id:saved.id,serverVersionId:saved.id,versionNumber:saved.version_number,ts:Date.parse(saved.created_at)||Date.now(),label:saved.label,direction:target.direction,doc:saved.design_document||target.doc,serverSaveStatus:'saved'};P.versions.push(restored);P.vi=P.versions.length-1;pv.ver=null;persist();drawAll();msg('Version restored and saved on the DIZENA server.')}).catch(error=>msg('Could not restore server version: '+(error&&error.message||'unknown error')))}else{P.vi=+dsr.i;pv.ver=null;persist();drawAll();msg('Version restored locally.')}break}
 case'cmpv':{const i=+dsr.i,k=pv.cmp.indexOf(i);if(k>=0)pv.cmp.splice(k,1);else{pv.cmp.push(i);if(pv.cmp.length>2)pv.cmp.shift()}drawPanel();break}
 case'compare':if(P.versions.length<2){msg('Generate another version first with Regenerate design.');break}P.tab='history';if(pv.cmp.length<2)pv.cmp=[P.versions.length-2,P.versions.length-1];drawTabs();drawPanel();break;
 case'history':P.tab='history';drawTabs();drawPanel();break;
@@ -841,7 +923,7 @@ const secs=P.mode===3?`<select id="secSel" aria-label="Section to regenerate">${
 return exPanel()+`<div id="vwrap"><div class="pvt"><span class="seg" role="group" aria-label="Device">${['desktop','tablet','mobile'].map(d=>`<button data-act="dev" data-d="${d}" aria-pressed="${pv.dev===d}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}</span><span class="seg" role="group" aria-label="Zoom"><button data-act="zo" aria-label="Zoom out">−</button><span class="mono" id="zl" style="padding:6px 8px">Fit</span><button data-act="zi" aria-label="Zoom in">+</button><button data-act="zf">Fit</button></span><button data-act="refresh">Refresh</button><button data-act="fs">Full screen</button>${P.versions.length>1?`<select data-act="ver" aria-label="Version">${P.versions.map((x,i)=>`<option value="${i}"${i===(pv.ver==null?P.vi:pv.ver)?' selected':''}>${esc(x.label)}</option>`).join('')}</select>`:''}</div><div class="vp">${box(html,VW[pv.dev],VH[pv.dev])}</div></div>
 <p class="mono dim">Rendered from the design document in a sandboxed frame. No scripts run and links are inactive. Scroll inside the page to inspect all of it. Direction: ${esc(v.direction.name)}.</p>${secs?`<div class="row">${secs}</div>`:''}`}
 /* panels */
-function pAnalysis(){const A=P.analysis,C={Confirmed:'var(--lime)',Unclear:'var(--uv)',Missing:'var(--coral)'};return`<p class="mono dim">Keyword rules matched against your own words. This is not an AI model.</p><div class="facets">${A.map(f=>`<div class="facet" style="--c:${C[f.st]}"><span class="mono">${f.l}</span><br><em>${f.st}</em>${f.ev?`<q>${esc(f.ev)}</q>`:''}</div>`).join('')}</div>`+(P.brief&&P.brief.conflicts.length?`<p class="mono" style="color:var(--coral)">Possible conflicts: ${esc(P.brief.conflicts.join('; '))}</p>`:'')}
+function pAnalysis(){const A=P.analysis,C={Confirmed:'var(--lime)',Unclear:'var(--uv)',Missing:'var(--coral)'};return`<p class="mono dim">DIZENA AI analysis · evidence is checked against the exact prompt text.</p><div class="facets">${A.map(f=>`<div class="facet" style="--c:${C[f.st]}"><span class="mono">${f.l}</span><br><em>${f.st}</em>${f.ev?`<q>${esc(f.ev)}</q>`:''}</div>`).join('')}</div>`+(P.brief&&P.brief.conflicts.length?`<p class="mono" style="color:var(--coral)">Possible conflicts: ${esc(P.brief.conflicts.join('; '))}</p>`:'')}
 function pBrief(){const b=P.brief,qn=P.questions.filter(q=>!P.answers[q.k]).length;let h='';
 if(P.stale)h+=`<div class="note">Your answers or analysis changed the requirements. Regenerate the design to apply them?<br><button class="gb" data-act="stalego">Regenerate design</button><button class="gb" data-act="stalex">Keep current design</button></div>`;
 if(editing)return h+`<textarea id="briefTa" class="bta" aria-label="Edit professional brief">${esc(curText())}</textarea><div class="row"><button class="btn mag" data-act="editsave">Save edits</button><button class="btn ghost" data-act="editcancel">Cancel</button></div>`;
@@ -869,18 +951,18 @@ function refBlock(r){if(r.type==='html')return r.html?box(r.html,1200,720):'<p c
 function pRefs(){let h='';const R=P.refs;
 if(R.length){const r=R[Math.min(pv.ri,R.length-1)],gen=box(__st.html(P.versions[P.vi].doc,true),1200,720),fo=r.type==='html'&&r.hex?r.hex.filter(x=>P.direction.pal.map(y=>y.toLowerCase()).includes(x)):[],df=[r.type==='html'&&r.hex&&r.hex.length?(fo.length?`Colours kept from the reference: ${fo.join(', ')}`:`Palette differs: the reference uses ${r.hex.slice(0,4).join(', ')}; this design uses ${P.direction.pal.join(', ')}`):r.type==='sample'?`Reference direction: ${r.id}. Generated direction: ${P.direction.name}`:null,'Headline and sections come from your prompt, not from the reference','The layout is a new composition from DIZENA’s document model. Nothing was copied from the reference markup'].filter(Boolean);
 h+=`<h4>${P.mode===3?'User-provided references':'Your reference'}</h4>${R.length>1?`<div class="seg">${R.map((x,i)=>`<button data-act="ref" data-i="${i}" aria-pressed="${i===pv.ri}">${esc(x.name)}</button>`).join('')}</div>`:''}<div class="seg" role="group" aria-label="Comparison view" style="margin:10px 0"><button data-act="side" data-m="side" aria-pressed="${pv.side==='side'}">Side by side</button><button data-act="side" data-m="ref" aria-pressed="${pv.side==='ref'}">Reference</button><button data-act="side" data-m="gen" aria-pressed="${pv.side==='gen'}">Generated</button></div><div class="cmp2${pv.side==='side'?'':' one'}">${pv.side!=='gen'?`<div><span class="mono">Reference · ${esc(r.type)}</span><div class="vp">${refBlock(r)}</div><p class="mono dim">${esc(r.detail)}</p></div>`:''}${pv.side!=='ref'?`<div><span class="mono">DIZENA generated</span><div class="vp">${gen}</div><p class="mono dim">${esc(P.direction.name)}</p></div>`:''}</div><h4>Key differences</h4>${list(df.map(esc))}`}
-if(P.mode===3){h+=`<h4>Researched websites</h4><p class="dim">None. No research service was available, so nothing was searched and no external websites are listed.</p><h4>Rule-based concepts</h4><p class="mono dim">Generated by DIZENA in this browser from catalogue directions. Not AI output and not real websites.</p><div class="cgrid">${P.concepts.map((c,i)=>`<figure class="cfig">${pvHTML(c)}<figcaption><b>${c.name}</b> <span class="mono dim">${c.role}</span><br><button class="gb" data-act="usedir" data-i="${i}">Generate design with this direction</button></figcaption></figure>`).join('')}</div>`}
+if(P.mode===3){h+=`<h4>Researched websites</h4><p class="dim">None. No research service was available, so nothing was searched and no external websites are listed.</p><h4>AI-generated design concepts</h4><p class="mono dim">These directions were generated by the configured DIZENA AI provider. Each direction is a design proposal, not a fully hosted website.</p><div class="cgrid">${P.concepts.map((c,i)=>`<figure class="cfig">${pvHTML(c)}<figcaption><b>${c.name}</b> <span class="mono dim">${c.role}</span><br><button class="gb" data-act="usedir" data-i="${i}">Generate design with this direction</button></figcaption></figure>`).join('')}</div>`}
 return h||'<p class="dim">No reference was supplied.</p>'}
-function pSummary(){const b=P.brief,A=P.analysis.filter(f=>!/^refs/.test(f.k));return`<div class="dgrid"><div><h4>What was understood</h4>${list(A.filter(f=>f.st==='Confirmed').map(f=>`${f.l}: “${esc(f.ev)}”`))}</div><div><h4>What you confirmed</h4>${list(Object.entries(P.answers).map(([k,v])=>`${(A.find(f=>f.k===k)||{l:k}).l}: ${esc(v)}`))}</div><div><h4>What was generated</h4>${list([`Professional brief (8 sections)`,`${P.versions.length} website version${P.versions.length>1?'s':''} · latest: ${esc(P.versions[P.vi].label)}`,`${(P.concepts||[]).length} rule-based concepts`])}</div></div><h4>References that influenced the design</h4>${list(P.refs.map(r=>`${esc(r.type)}: ${esc(r.name)}${r.type==='url'?' (saved, not analysed)':''}`).concat(P.refs.length?[]:['None. The direction came from keyword matching on your prompt.']))}<h4>Still unconfirmed</h4>${list(b.toConfirm.concat(b.deps).map(esc))}<h4>Known limitations</h4>${list([...new Set(['Generation is rule-based in this build; no AI model is connected.',...P.limits])].map(esc))}`}
+function pSummary(){const b=P.brief,A=P.analysis.filter(f=>!/^refs/.test(f.k));return`<div class="dgrid"><div><h4>What was understood</h4>${list(A.filter(f=>f.st==='Confirmed').map(f=>`${f.l}: “${esc(f.ev)}”`))}</div><div><h4>What you confirmed</h4>${list(Object.entries(P.answers).map(([k,v])=>`${(A.find(f=>f.k===k)||{l:k}).l}: ${esc(v)}`))}</div><div><h4>What was generated</h4>${list([`Professional brief (8 sections)`,`${P.versions.length} website version${P.versions.length>1?'s':''} · latest: ${esc(P.versions[P.vi].label)}`,`${(P.concepts||[]).length} AI-generated concepts`])}</div></div><h4>References that influenced the design</h4>${list(P.refs.map(r=>`${esc(r.type)}: ${esc(r.name)}${r.type==='url'?' (inspected by the server)':''}`).concat(P.refs.length?[]:['None. The AI selected a direction from the analysed prompt.']))}<h4>Still unconfirmed</h4>${list(b.toConfirm.concat(b.deps).map(esc))}<h4>Known limitations</h4>${list([...new Set(['AI design generation runs through the configured server provider.',...P.limits])].map(esc))}`}
 function pHistory(){const cm=pv.cmp.map(i=>P.versions[i]).filter(Boolean);return`<div class="row" style="margin:0 0 12px"><button class="gb" data-act="addstudio">Add saved Studio project as a version</button></div><ol class="vl">${P.versions.map((v,i)=>`<li><strong>${esc(v.label)}</strong> ${i===P.vi?tg('Current','tg-c'):''}<span class="mono dim"> ${dtf(v.ts)}</span><br><button class="gb" data-act="restore" data-i="${i}">Restore as current</button><button class="gb" data-act="cmpv" data-i="${i}" aria-pressed="${pv.cmp.includes(i)}">${pv.cmp.includes(i)?'Selected for comparison':'Compare'}</button></li>`).join('')}</ol>${cm.length===2?`<div class="cmp2">${cm.map(v=>`<div><span class="mono">${esc(v.label)}</span><div class="vp">${box(__st.html(v.doc,true),1200,720)}</div></div>`).join('')}</div>`:P.versions.length>1?'<p class="mono dim">Select two versions to compare them side by side.</p>':'<p class="mono dim">Only one version exists. Use Regenerate design to create another.</p>'}<h4>Generation log</h4><ol class="vl">${P.journey.map(j=>`<li><strong>${j.label}</strong> <span class="mono dim">${j.s}${j.ts?' · '+new Date(j.ts).toLocaleTimeString():''}</span>${j.d?`<br><small>${esc(j.d)}</small>`:''}</li>`).join('')}</ol>`}
 /* entry points */
-function start(){ex={st:'idle',msg:'',kind:'',warn:[]};const m=S.mode;pv={dev:'desktop',z:0,ver:null,side:'side',cmp:[],ri:0};editing=false;confirmRe=false;P={id:uid(),mode:m,prompt:S.prompt,created:Date.now(),status:'processing',answers:{...S.ans},refs:MODES[m].refs?[...S.refs.map(clone),...S.files.map(f=>({type:'image',name:f.name,detail:'Image reference',url:f.url}))]:[],questions:MI[m].st.includes('clarify')?S.qs.map(f=>({k:f.k,l:f.l,q:f.q,st:f.st,o:f.o})):[],analysis:null,versions:[],vi:-1,journey:[],limits:[],stale:false};
+function start(){ex={st:'idle',msg:'',kind:'',warn:[]};const m=S.mode;pv={dev:'desktop',z:0,ver:null,side:'side',cmp:[],ri:0};editing=false;confirmRe=false;P={id:uid(),serverProjectId:S.serverProjectId||null,mode:m,prompt:S.prompt,created:Date.now(),status:'processing',answers:{...S.ans},refs:MODES[m].refs?[...S.refs.map(clone),...S.files.map(f=>({type:'image',name:f.name,detail:'Image reference',url:f.url}))]:[],questions:MI[m].st.includes('clarify')?S.qs.map(f=>({k:f.k,l:f.l,q:f.q,st:f.st,o:f.o,optional:!!f.optional})):[],analysis:null,versions:[],vi:-1,journey:[],limits:[],stale:false};
 if(location.hash==='#creation')render();else location.hash='creation'}
 function render(){if(!P){const sv=loadP();if(sv){P=sv;sync()}}const e=$c('crEmpty'),b=$c('crBody');e.hidden=!!P;b.hidden=!P;if(!P)return;if(P.status==='processing'&&!running)run();else drawAll()}
 $c('creation').addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='SELECT'||!P)return;act(el.dataset.act,el)});
 $c('creation').addEventListener('change',e=>{if(e.target.tagName==='SELECT'&&e.target.dataset.act&&P)act(e.target.dataset.act,e.target)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const w=$c('vwrap');if(w&&w.classList.contains('fs')){w.classList.remove('fs');layout()}}});addEventListener('resize',layout);
-document.addEventListener('touchstart',()=>{},{passive:true});window.__cr={exportDoc:(k,d)=>runExport(k,{doc:clone(d),label:'Design Studio edit',id:'studio',ts:Date.now(),direction:null}),simExportFail:()=>{ex.sim=true},start,render,peek:()=>P,fail:()=>{ST.__x=()=>{throw new Error('Simulated failure')}}};
+document.addEventListener('touchstart',()=>{},{passive:true});window.__cr={exportDoc:(k,d)=>runExport(k,{doc:clone(d),label:'Design Studio edit',id:'studio',ts:Date.now(),direction:null}),simExportFail:()=>{ex.sim=true},start,render,peek:()=>P,addServerVersion:(v)=>{const row={id:v.id,serverVersionId:v.id,versionNumber:v.version_number,ts:Date.parse(v.created_at)||Date.now(),label:v.label,direction:P.direction,doc:v.design_document,serverSaveStatus:'saved'};P.versions.push(row);P.vi=P.versions.length-1;pv.ver=null;persist();drawAll();return row},fail:()=>{ST.__x=()=>{throw new Error('Simulated failure')}}};
 })();
 /* magnetic CTAs: reusable via class .mag or [data-magnetic="strength"]; no library, spring-eased rAF loop */
 (()=>{const mq=matchMedia('(prefers-reduced-motion:reduce)'),hv=matchMedia('(hover:none)'),R=70,SEL='.mag,[data-magnetic]',M=new Map();let px=-9999,py=-9999,run=false,lt=0;
@@ -955,7 +1037,7 @@ for(let i=0;i<n;i++){pc.fillStyle=Ls[i];pc.beginPath();if(t<half){const r=ease((
 requestAnimationFrame(f)})(t0)}
 route();stagger($('.page.on'),innerWidth<820);if(RM)addEventListener('hashchange',()=>loop(0));
 })();
-</script/>
+</script>
 <script src="./dizena-api.js"></script>
 <script>
   window.__DIZENA_API = new DizenaAPI(

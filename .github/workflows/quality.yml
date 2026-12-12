@@ -1,0 +1,67 @@
+name: DIZENA quality checks
+
+on:
+  push:
+    branches: [main, round3-finalization]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt
+
+      - name: Compile backend modules
+        run: python -m compileall -q backend/app backend/tests
+
+      - name: Run backend tests
+        working-directory: backend
+        run: python -m pytest -q
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          html = Path("frontend/index.html").read_text(encoding="utf-8")
+          scripts = []
+          for match in re.finditer(
+              r"(<script\b([^>]*)>)([\s\S]*?)</script\s*>",
+              html,
+              flags=re.IGNORECASE,
+          ):
+              attrs, body = match.group(2), match.group(3)
+              if re.search(r"\bsrc\s*=", attrs, flags=re.IGNORECASE):
+                  continue
+              if body.strip():
+                  scripts.append(body)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found")
+          Path("/tmp/dizena-inline.js").write_text(
+              "\n;\n".join(scripts), encoding="utf-8"
+          )
+          PY
+          node --check /tmp/dizena-inline.js

@@ -146,6 +146,18 @@
       url: url,
     });
   };
+  DizenaAPI.prototype.addSampleReference = function (id, sample) {
+    return this._req(
+      "POST",
+      "/api/projects/" + (id || this.projectId) + "/references/sample",
+      {
+        name: sample.name,
+        detail: sample.detail || "",
+        colours: sample.colours || [],
+        patterns: sample.patterns || [],
+      }
+    );
+  };
   DizenaAPI.prototype.uploadReference = function (id, file) {
     const fd = new FormData();
     fd.append("file", file);

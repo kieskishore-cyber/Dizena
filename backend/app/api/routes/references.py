@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import require_project_owner
 from app.models.project import Project
+from app.models.reference import Reference
 from app.schemas.reference import (
     ReferenceListOut,
     ReferenceOut,
     ResearchOut,
     ResearchRequest,
+    SampleReferenceIn,
     UrlReferenceIn,
 )
 from app.services import reference_service as rs
@@ -31,6 +33,35 @@ async def list_refs(
 ):
     rows = await rs.list_references(db, project.id)
     return ReferenceListOut(references=[_out(r) for r in rows], total=len(rows))
+
+
+
+@router.post(
+    "/projects/{project_id}/references/sample",
+    response_model=ReferenceOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_sample_reference(
+    body: SampleReferenceIn,
+    project: Project = Depends(require_project_owner),
+    db: AsyncSession = Depends(get_db),
+):
+    """Persist a selected DIZENA gallery sample as structured design guidance."""
+    row = Reference(
+        project_id=project.id,
+        ref_type="sample",
+        name=body.name.strip(),
+        detail=body.detail.strip(),
+        inspection={
+            "kind": "sample",
+            "colours": body.colours[:8],
+            "patterns": body.patterns[:8],
+            "headings": [],
+        },
+    )
+    db.add(row)
+    await db.flush()
+    return _out(row)
 
 
 @router.post(

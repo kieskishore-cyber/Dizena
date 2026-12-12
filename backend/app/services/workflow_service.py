@@ -72,7 +72,8 @@ async def _reference_notes(db: AsyncSession, project_id: str) -> str:
     for r in refs[:5]:
         insp = r.inspection or {}
         parts.append(
-            f"- {r.ref_type} {r.name}: colours={insp.get('colours', [])[:6]}, "
+            f"- {r.ref_type} {r.name}: detail={r.detail[:500]}, "
+            f"colours={insp.get('colours', [])[:6]}, "
             f"headings={[h.get('text') for h in (insp.get('headings') or [])[:4]]}, "
             f"patterns={insp.get('patterns', [])}"
         )
