@@ -752,7 +752,7 @@ async function syncReferences(projectId){
  const api=window.__DIZENA_API;
  if(!api)throw new Error('DIZENA API adapter did not load.');
  S.serverUploadedRefs=S.serverUploadedRefs||{};
- for(const r of S.refs){
+ for(const r of (MODES[S.mode]&&MODES[S.mode].refs?S.refs:[])){
   const key=r.type==='url'?'url:'+r.url:r.type==='sample'?'sample:'+r.id:r.type==='html'?'html:'+r.name:null;
   if(!key||S.serverUploadedRefs[key])continue;
   if(r.type==='url'){if(r.url)await api.addUrlReference(projectId,r.url)}
@@ -764,7 +764,7 @@ async function syncReferences(projectId){
   }
   S.serverUploadedRefs[key]=true;
  }
- for(const f of S.files){
+ for(const f of (MODES[S.mode]&&MODES[S.mode].refs?S.files:[])){
   const key='image:'+f.name+':'+f.type;
   if(!f.file||S.serverUploadedRefs[key])continue;
   await api.uploadReference(projectId,f.file);
@@ -790,7 +790,7 @@ const ST={
  prompt:()=>({s:'done',d:`${P.prompt.trim().split(/\s+/).length} words received · server project created`}),
  analyse:()=>{if(!Array.isArray(S.res)||!S.res.length)throw new Error('The AI analysis result is missing');P.analysis=S.res.map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o}));return{s:'done',d:`AI analysis · ${P.analysis.filter(f=>f.st==='Confirmed').length} confirmed, ${P.analysis.filter(f=>f.st==='Unclear').length} unclear, ${P.analysis.filter(f=>f.st==='Missing').length} missing`}},
  extract:()=>({s:'done',d:`${P.analysis.filter(f=>f.st==='Confirmed'&&!/^refs/.test(f.k)).length} requirements checked against prompt evidence`}),
- clarify:async()=>{if(P.serverProjectId)await window.__DIZENA_API.saveClarifications(P.serverProjectId,P.answers,true);const q=P.questions,a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} questions answered and saved`}:{s:'skipped',d:'Nothing needed clarifying'}},
+ clarify:async()=>{if(P.serverProjectId)await window.__DIZENA_API.saveClarifications(P.serverProjectId,P.answers,true);const q=P.questions.filter(x=>!x.optional),a=q.filter(x=>P.answers[x.k]).length;return q.length?{s:a===q.length?'done':'partial',d:`${a} of ${q.length} required questions answered and saved`}:{s:'skipped',d:'Nothing required clarifying'}},
  research:()=>({s:'skipped',d:'Comparable-site research runs in the server workflow only when a research provider is configured.'}),
  refs:()=>({s:P.refs.length||P.mode===3?'done':'skipped',d:S.refs.length+S.files.length?`${S.refs.length+S.files.length} reference items sent to the DIZENA server`:'No reference attached'}),
  concepts:async()=>{const r=await runBackendWorkflow();if(!P.versions.length)throw new Error(r.message||'No design version was returned');return{s:'done',d:`${P.concepts.length} AI-generated concepts saved with the generated website`}},
@@ -801,7 +801,7 @@ const ST={
  ready:()=>({s:'done',d:'AI workflow, saved design, and export options are available'})
 };
 const sleep=()=>new Promise(r=>{let d=0;const f=()=>{if(!d){d=1;r()}};requestAnimationFrame(f);setTimeout(f,60)});
-function finalize(){const j=P.journey,open=P.questions.some(q=>!P.answers[q.k]);P.status=open?'needs-clarification':j.some(x=>x.s==='partial'||(x.s==='skipped'&&(x.id==='research'||(x.id==='refs'&&P.mode===1))))?'partial':'completed';const NR='No reference was supplied, so the design was generated from the prompt alone.';if(P.mode===1&&!P.refs.length&&!P.limits.includes(NR))P.limits.push(NR)}
+function finalize(){const j=P.journey,open=P.questions.some(q=>!q.optional&&!P.answers[q.k]);P.status=open?'needs-clarification':j.some(x=>x.s==='partial'||(x.s==='skipped'&&(x.id==='research'||(x.id==='refs'&&P.mode===1))))?'partial':'completed';const NR='No reference was supplied, so the design was generated from the prompt alone.';if(P.mode===1&&!P.refs.length&&!P.limits.includes(NR))P.limits.push(NR)}
 async function run(){running=true;P.status='processing';P.err=null;if(!P.journey.length)P.journey=MI[P.mode].st.map(id=>({id,label:SL[id],s:'pending',d:''}));P.limits=P.limits||[];drawAll();
 for(const j of P.journey){if(['done','skipped','partial'].includes(j.s))continue;j.s='running';drawJourney();await sleep();try{const o=await ST[j.id]();j.s=o.s;j.d=o.d;j.ts=Date.now()}catch(e){j.s='failed';j.d=String(e&&e.message||e);P.status='failed';P.err=j.d;running=false;persist();drawAll();return}drawJourney()}
 finalize();running=false;P.tab=null;persist();drawAll()}
