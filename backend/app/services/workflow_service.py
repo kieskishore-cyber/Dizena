@@ -150,7 +150,7 @@ async def generate_website_for_concept(
             return_exceptions=True,
         )
         for element, result in zip(image_targets, results):
-            if isinstance(result, BaseException):
+            if isinstance(result, Exception):
                 logger.warning(
                     "Image generation failed for project %s, asset %s (%s)",
                     project.id,
