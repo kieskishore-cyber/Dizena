@@ -141,6 +141,7 @@ async def generate_website(
         concept=_concept_out(concept),
         design_document=gen["design_document"],
         label=gen["label"],
+        image_generation_status=gen["image_generation_status"],
     )
 
 
@@ -162,6 +163,7 @@ async def run_workflow(
         brief_text=result.get("brief_text"),
         version_id=result.get("version_id"),
         design_document=DesignDocument.model_validate(doc) if doc else None,
+        image_generation_status=result.get("image_generation_status", "not_attempted"),
         limits=result.get("limits") or [],
         message=result.get("message") or "",
     )
