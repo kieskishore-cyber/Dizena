@@ -139,5 +139,6 @@ class WorkflowOut(BaseModel):
     brief_text: Optional[str] = None
     version_id: Optional[str] = None
     design_document: Optional[DesignDocument] = None
+    image_generation_status: str = "not_attempted"
     limits: List[str] = Field(default_factory=list)
     message: str = ""
