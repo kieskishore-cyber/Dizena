@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.errors import AIConfigError, AIError
+from app.core.config import get_settings
 from app.models.analysis import PromptAnalysis
 from app.models.concept import DesignConcept
 from app.models.project import Project
@@ -17,6 +18,7 @@ from app.models.reference import Reference
 from app.services import concept_service as cs
 from app.services import prompt_analysis as pa
 from app.services import research_service as research
+from app.services.image_generation import generate_hero_image_data_uri
 from app.services.project_service import save_version
 from app.services.website_generator import build_design_document
 
@@ -87,6 +89,38 @@ async def generate_website_for_concept(
 ) -> Dict[str, Any]:
     cdict = cs.concept_to_dict(concept)
     doc = build_design_document(cdict, prompt=project.prompt or "")
+    image_status = "disabled"
+    settings = get_settings()
+    if settings.ai_image_generation_enabled:
+        try:
+            image_src = await generate_hero_image_data_uri(
+                project_prompt=project.prompt or "",
+                concept_name=concept.name,
+                layout_description=concept.layout_desc or "",
+                typography_direction=concept.type_desc or "",
+                palette=list(concept.palette or []),
+            )
+            for group in doc.groups:
+                image_element = next(
+                    (element for element in group.kids if element.type == "image"),
+                    None,
+                )
+                if image_element is not None:
+                    image_element.src = image_src
+                    image_element.name = "AI-generated hero image"
+                    image_status = "generated"
+                    break
+            else:
+                image_status = "no_image_slot"
+        except Exception as exc:
+            # Text/layout generation remains usable if image generation is unavailable.
+            image_status = "failed"
+            logger.warning(
+                "Hero image generation failed for project %s (%s)",
+                project.id,
+                type(exc).__name__,
+            )
+
     version = await save_version(
         db,
         project,
@@ -103,6 +137,7 @@ async def generate_website_for_concept(
         "design_document": doc,
         "concept": cdict,
         "label": version.label,
+        "image_generation_status": image_status,
     }
 
 
@@ -121,6 +156,7 @@ async def run_mode_workflow(
         "status": "processing",
         "limits": limits,
         "message": "",
+        "image_generation_status": "not_attempted",
     }
 
     project.status = "processing"
@@ -216,8 +252,17 @@ async def run_mode_workflow(
             gen = await generate_website_for_concept(db, project, concepts[0])
             out["version_id"] = gen["version_id"]
             out["design_document"] = gen["design_document"].model_dump()
+            out["image_generation_status"] = gen["image_generation_status"]
             out["status"] = "completed"
-            out["message"] = f"Generated design from concept «{concepts[0].name}»"
+            if gen["image_generation_status"] == "generated":
+                out["message"] = f"Generated design from concept «{concepts[0].name}» with an AI hero image"
+            else:
+                out["message"] = f"Generated design from concept «{concepts[0].name}»"
+                if gen["image_generation_status"] == "failed":
+                    limits.append(
+                        "The website layout was generated, but the AI hero image failed. "
+                        "Check the Render logs for the image-model error."
+                    )
         else:
             project.status = "partial"
             out["status"] = "partial"
