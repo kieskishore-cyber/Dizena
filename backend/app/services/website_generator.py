@@ -37,8 +37,22 @@ for i in range(3):
         [20, 820 + i * 260, 350, 240],
     ]
     GEOM[f"c{i}"] = cd
-    GEOM[f"ct{i}"] = [[a[0] + 24, a[1] + 24, a[2] - 48, 40] for a in cd]
-    GEOM[f"cb{i}"] = [[a[0] + 24, a[1] + 80, a[2] - 48, 140] for a in cd]
+    # Each feature card has its own editorial image, not just a text block.
+    GEOM[f"ci{i}"] = [
+        [68 + i * 376, 718, 312, 128],
+        [44 + i * 248, 770, 200, 104],
+        [32, 838 + i * 260, 326, 92],
+    ]
+    GEOM[f"ct{i}"] = [
+        [72 + i * 376, 862, 304, 32],
+        [44 + i * 248, 884, 200, 30],
+        [32, 940 + i * 260, 326, 28],
+    ]
+    GEOM[f"cb{i}"] = [
+        [72 + i * 376, 902, 304, 76],
+        [44 + i * 248, 920, 200, 68],
+        [32, 974 + i * 260, 326, 72],
+    ]
 
 LAYOUT_META = {
     "editorial": {"ff": "Georgia,serif", "w": 700, "ls": -0.03, "tr": "none"},
@@ -207,15 +221,34 @@ def build_design_document(
             st=st or {},
         )
 
+    extra = concept.get("extra") or {}
+    section_copy = list(extra.get("section_copy") or [])
     cards: List[Dict[str, Any]] = []
     for i in range(3):
-        cards.append(el(f"c{i}", "shape", f"Card {i+1} background"))
+        section_name = secs[i]
+        description = (
+            str(section_copy[i]).strip()
+            if i < len(section_copy) and str(section_copy[i]).strip()
+            else f"A focused {section_name.lower()} experience, shaped around the goals in your brief."
+        )
+        cards.append(
+            el(
+                f"c{i}", "shape", f"Card {i+1} background",
+                st={"radius": 18, "bw": 1, "bc": _mix(pal[1], pal[2], 0.35)},
+            )
+        )
+        cards.append(
+            el(
+                f"ci{i}", "image", f"Card {i+1} image",
+                st={"fit": "cover", "radius": 12},
+            )
+        )
         cards.append(
             tx(
                 f"ct{i}",
                 f"Card {i+1} title",
-                cap(secs[i]),
-                [24, 22, 20],
+                cap(section_name),
+                [24, 20, 20],
                 {"f": hf, "w": 700},
             )
         )
@@ -223,9 +256,9 @@ def build_design_document(
             tx(
                 f"cb{i}",
                 f"Card {i+1} text",
-                f"Describe {secs[i].lower()} in relation to the brief.",
-                [16, 15, 15],
-                {"lh": 1.5},
+                description[:360],
+                [15, 14, 14],
+                {"lh": 1.45},
             )
         )
 
@@ -244,7 +277,7 @@ def build_design_document(
                 "id": _uid(),
                 "name": "Hero",
                 "kids": [
-                    el("hbg", "shape", "Hero background"),
+                    el("hbg", "shape", "Hero background", st={"radius": 0}),
                     tx(
                         "hh",
                         "Hero heading",
