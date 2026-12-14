@@ -1,6 +1,7 @@
 """Four-mode website design workflows connecting Phases 3–5 services."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -18,7 +19,10 @@ from app.models.reference import Reference
 from app.services import concept_service as cs
 from app.services import prompt_analysis as pa
 from app.services import research_service as research
-from app.services.image_generation import generate_hero_image_data_uri
+from app.services.image_generation import (
+    generate_content_image_data_uri,
+    generate_hero_image_data_uri,
+)
 from app.services.project_service import save_version
 from app.services.website_generator import build_design_document
 
@@ -90,36 +94,83 @@ async def generate_website_for_concept(
     cdict = cs.concept_to_dict(concept)
     doc = build_design_document(cdict, prompt=project.prompt or "")
     image_status = "disabled"
+    generated_count = 0
+    image_targets = [
+        element
+        for group in doc.groups
+        for element in group.kids
+        if element.type == "image"
+    ]
+    image_total = len(image_targets)
     settings = get_settings()
-    if settings.ai_image_generation_enabled:
-        try:
-            image_src = await generate_hero_image_data_uri(
-                project_prompt=project.prompt or "",
-                concept_name=concept.name,
-                layout_description=concept.layout_desc or "",
-                typography_direction=concept.type_desc or "",
-                palette=list(concept.palette or []),
-            )
-            for group in doc.groups:
-                image_element = next(
-                    (element for element in group.kids if element.type == "image"),
-                    None,
+
+    if settings.ai_image_generation_enabled and image_targets:
+        extra = cdict.get("extra") or {}
+        image_directions = list(extra.get("image_directions") or [])
+        section_names = list(cdict.get("secs") or [])
+        semaphore = asyncio.Semaphore(2)
+
+        async def generate_for_element(element):
+            async with semaphore:
+                if element.name == "Hero image":
+                    return await generate_hero_image_data_uri(
+                        project_prompt=project.prompt or "",
+                        concept_name=concept.name,
+                        layout_description=concept.layout_desc or "",
+                        typography_direction=concept.type_desc or "",
+                        palette=list(concept.palette or []),
+                    )
+
+                # Card images are generated for their specific section instead of
+                # reusing the hero image or inserting unrelated stock photography.
+                try:
+                    card_index = int(element.name.split()[1]) - 1
+                except (IndexError, ValueError):
+                    card_index = 0
+                section_title = (
+                    section_names[card_index]
+                    if 0 <= card_index < len(section_names)
+                    else f"Section {card_index + 1}"
                 )
-                if image_element is not None:
-                    image_element.src = image_src
-                    image_element.name = "AI-generated hero image"
-                    image_status = "generated"
-                    break
-            else:
-                image_status = "no_image_slot"
-        except Exception as exc:
-            # Text/layout generation remains usable if image generation is unavailable.
+                visual_direction = (
+                    image_directions[card_index]
+                    if 0 <= card_index < len(image_directions)
+                    else f"A polished visual scene representing {section_title}"
+                )
+                return await generate_content_image_data_uri(
+                    project_prompt=project.prompt or "",
+                    concept_name=concept.name,
+                    section_title=section_title,
+                    visual_direction=visual_direction,
+                    palette=list(concept.palette or []),
+                )
+
+        results = await asyncio.gather(
+            *(generate_for_element(element) for element in image_targets),
+            return_exceptions=True,
+        )
+        for element, result in zip(image_targets, results):
+            if isinstance(result, Exception):
+                logger.warning(
+                    "Image generation failed for project %s, asset %s (%s)",
+                    project.id,
+                    element.name,
+                    type(result).__name__,
+                )
+                continue
+            element.src = result
+            generated_count += 1
+
+        if generated_count == image_total:
+            image_status = "generated"
+        elif generated_count:
+            image_status = "partial"
+        else:
             image_status = "failed"
-            logger.warning(
-                "Hero image generation failed for project %s (%s)",
-                project.id,
-                type(exc).__name__,
-            )
+    elif not settings.ai_image_generation_enabled:
+        image_status = "disabled"
+    else:
+        image_status = "no_image_slot"
 
     version = await save_version(
         db,
@@ -138,6 +189,8 @@ async def generate_website_for_concept(
         "concept": cdict,
         "label": version.label,
         "image_generation_status": image_status,
+        "image_generation_count": generated_count,
+        "image_generation_total": image_total,
     }
 
 
@@ -157,6 +210,8 @@ async def run_mode_workflow(
         "limits": limits,
         "message": "",
         "image_generation_status": "not_attempted",
+        "image_generation_count": 0,
+        "image_generation_total": 0,
     }
 
     project.status = "processing"
@@ -253,16 +308,18 @@ async def run_mode_workflow(
             out["version_id"] = gen["version_id"]
             out["design_document"] = gen["design_document"].model_dump()
             out["image_generation_status"] = gen["image_generation_status"]
+            out["image_generation_count"] = gen["image_generation_count"]
+            out["image_generation_total"] = gen["image_generation_total"]
             out["status"] = "completed"
-            if gen["image_generation_status"] == "generated":
-                out["message"] = f"Generated design from concept «{concepts[0].name}» with an AI hero image"
-            else:
-                out["message"] = f"Generated design from concept «{concepts[0].name}»"
-                if gen["image_generation_status"] == "failed":
-                    limits.append(
-                        "The website layout was generated, but the AI hero image failed. "
-                        "Check the Render logs for the image-model error."
-                    )
+            out["message"] = (
+                f"Generated design from concept «{concepts[0].name}» with "
+                f"{gen['image_generation_count']} of {gen['image_generation_total']} AI images"
+            )
+            if gen["image_generation_status"] in ("partial", "failed"):
+                limits.append(
+                    f"Only {gen['image_generation_count']} of {gen['image_generation_total']} "
+                    "AI images were generated. Check Render logs for the image-model error."
+                )
         else:
             project.status = "partial"
             out["status"] = "partial"
