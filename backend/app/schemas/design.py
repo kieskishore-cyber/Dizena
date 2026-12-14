@@ -128,6 +128,9 @@ class GenerateWebsiteOut(BaseModel):
     concept: Optional[ConceptOut] = None
     design_document: DesignDocument
     label: str
+    image_generation_status: str = "not_attempted"
+    image_generation_count: int = 0
+    image_generation_total: int = 0
 
 
 class WorkflowOut(BaseModel):
@@ -140,5 +143,7 @@ class WorkflowOut(BaseModel):
     version_id: Optional[str] = None
     design_document: Optional[DesignDocument] = None
     image_generation_status: str = "not_attempted"
+    image_generation_count: int = 0
+    image_generation_total: int = 0
     limits: List[str] = Field(default_factory=list)
     message: str = ""
