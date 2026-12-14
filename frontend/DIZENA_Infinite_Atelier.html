@@ -399,6 +399,31 @@ function addFiles(list){[...list].forEach(f=>S.files.push({name:f.name,type:f.ty
 $('#file').onchange=e=>addFiles(e.target.files);
 const dz=$('#drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files)};
 $('#clear').onclick=()=>{$('#prompt').value='';S.files=[];S.refs=[];drawRefs();renderSamples()};
+async function syncReferences(projectId){
+ const api=window.__DIZENA_API;
+ if(!api)throw new Error('DIZENA API adapter did not load.');
+ S.serverUploadedRefs=S.serverUploadedRefs||{};
+ const supportsRefs=!!(MODES[S.mode]&&MODES[S.mode].refs);
+ for(const r of (supportsRefs?S.refs:[])){
+  const key=r.type==='url'?'url:'+r.url:r.type==='sample'?'sample:'+r.id:r.type==='html'?'html:'+r.name:null;
+  if(!key||S.serverUploadedRefs[key])continue;
+  if(r.type==='url'){
+   if(r.url)await api.addUrlReference(projectId,r.url);
+  }else if(r.type==='sample'){
+   const sample=SAMPLES.find(x=>x.n===r.id);
+   await api.addSampleReference(projectId,{name:r.name,detail:r.detail,colours:sample?sample.pal:[],patterns:sample?[sample.type,sample.lay]:[r.detail]});
+  }else if(r.type==='html'&&r.html){
+   await api.uploadReference(projectId,new File([r.html],r.name,{type:'text/html'}));
+  }
+  S.serverUploadedRefs[key]=true;
+ }
+ for(const f of (supportsRefs?S.files:[])){
+  const key='image:'+f.name+':'+f.type;
+  if(!f.file||S.serverUploadedRefs[key])continue;
+  await api.uploadReference(projectId,f.file);
+  S.serverUploadedRefs[key]=true;
+ }
+}
 $('#go').onclick=async()=>{const v=$('#prompt').value.trim();if(v.length<8){$('#prompt').focus();$('#prompt').placeholder='Write at least a short sentence first.';return}const btn=$('#go'),originalLabel=btn.textContent;btn.disabled=true;btn.textContent='Analysing with DIZENA AI…';$('#ready').textContent='Connecting to the DIZENA AI service…';$('#urlErr').textContent='';try{const api=window.__DIZENA_API;if(!api)throw new Error('DIZENA API adapter did not load.');await api.health();const signature=JSON.stringify({refs:S.refs.map(r=>({type:r.type,name:r.name,id:r.id,url:r.url,detail:r.detail})),images:S.files.map(f=>({name:f.name,type:f.type}))});const same=!!S.serverProjectId&&S.serverPrompt===v&&S.serverMode===S.mode&&S.serverRefSignature===signature;if(!same){const project=await api.createProject(S.mode,v);S.serverProjectId=project.id;S.serverPrompt=v;S.serverMode=S.mode;S.serverRefSignature=signature;S.serverUploadedRefs={}}await syncReferences(S.serverProjectId);const result=await api.analyse(S.serverProjectId);S.prompt=v;S.ans={};S.qi=0;S.res=(result.facets||[]).map(f=>({k:f.k,l:f.l,st:f.st,ev:f.ev,q:f.q,o:f.o||[]}));S.qs=(result.questions||[]).map(q=>({k:q.k,l:q.l,q:q.q,o:q.o||[],st:q.st,optional:!!q.optional}));S.serverAnalysis=result;$('#ready').textContent='AI analysis complete · '+S.res.filter(f=>f.st==='Confirmed').length+' confirmed · '+S.res.filter(f=>f.st==='Unclear').length+' unclear · '+S.res.filter(f=>f.st==='Missing').length+' missing';if(MODES[S.mode].direct)__cr.start();else location.hash='analysis'}catch(e){$('#ready').textContent='DIZENA could not analyse this prompt: '+(e&&e.message||'AI service unavailable')}finally{btn.disabled=false;btn.textContent=originalLabel}};
 /* analysis */
 function analyse(){const t=S.prompt,fs=FACETS.map(f=>{const m=t.match(f.re);if(m){const i=m.index,ev=t.slice(Math.max(0,i-30),i+m[0].length+30).trim();return{...f,st:'Confirmed',ev}}
