@@ -34,6 +34,8 @@ Return STRICT JSON:
       "palette": ["#bg","#text","#accent","#secondary"],
       "head": "hero headline (max 8 words, derived from the prompt)",
       "secs": ["Section1","Section2","Section3"],
+      "section_copy": ["Specific concise paragraph for section 1", "Specific concise paragraph for section 2", "Specific concise paragraph for section 3"],
+      "image_directions": ["Specific visual subject for section 1", "Specific visual subject for section 2", "Specific visual subject for section 3"],
       "cta": "button label",
       "rationale": "why this direction fits the prompt (cite prompt words)"
     }
@@ -42,7 +44,9 @@ Return STRICT JSON:
 
 Rules:
 - Concepts must differ in layout_key AND palette AND rationale.
-- Headlines and sections must be relevant to the user prompt — not generic filler when the prompt is specific.
+- Headlines, section titles, and section_copy must be relevant to the user prompt — never use placeholder text such as "Describe this section".
+- section_copy must contain exactly 3 concise, natural website paragraphs (roughly 12–28 words each), describing only what is supported by the prompt. Do not invent features, claims, metrics, awards, customers, or guarantees.
+- image_directions must contain exactly 3 distinct, concrete visual-scene descriptions that fit their matching sections. Avoid text, logos, UI screenshots, collages, and generic stock-photo descriptions.
 - Palette colours are hex strings.
 - Do not invent product features absent from the prompt; sections may be reasonable IA for the stated product type.
 """
@@ -146,6 +150,18 @@ async def generate_concepts(
             secs=list(c.get("secs") or ["Overview", "Details", "Next steps"])[:6],
             cta=str(c.get("cta") or "Get started")[:100],
             score=int(c.get("score") or (100 - i * 10)),
+            extra={
+                "section_copy": [
+                    str(x).strip()[:360]
+                    for x in (c.get("section_copy") or [])[:6]
+                    if str(x).strip()
+                ],
+                "image_directions": [
+                    str(x).strip()[:500]
+                    for x in (c.get("image_directions") or [])[:6]
+                    if str(x).strip()
+                ],
+            },
         )
         db.add(row)
         saved.append(row)
@@ -169,6 +185,7 @@ def concept_to_dict(c: DesignConcept) -> Dict[str, Any]:
         "secs": c.secs,
         "cta": c.cta,
         "score": c.score,
+        "extra": c.extra or {},
         # aliases used by builder
         "l": c.layout_key,
         "pal": c.palette,
