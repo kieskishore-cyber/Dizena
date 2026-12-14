@@ -78,3 +78,55 @@ async def generate_hero_image_data_uri(
         )
     image_bytes, mime_type = _extract_image(response)
     return _image_data_uri(image_bytes, mime_type)
+
+async def generate_content_image_data_uri(
+    *,
+    project_prompt: str,
+    concept_name: str,
+    section_title: str,
+    visual_direction: str,
+    palette: list[str],
+) -> str:
+    """Generate a distinct 4:3 editorial image for one website content section."""
+    settings = get_settings()
+    if not settings.ai_image_generation_enabled:
+        raise RuntimeError("AI image generation is disabled")
+    if (settings.ai_provider or "").strip().lower() != "gemini":
+        raise RuntimeError("AI image generation currently requires AI_PROVIDER=gemini")
+    if not (settings.ai_api_key or "").strip():
+        raise RuntimeError("AI_API_KEY is not configured")
+
+    prompt = (
+        "Create one premium, production-quality editorial image for a website content card. "
+        "This must be a real photograph or refined illustration, not a website screenshot, "
+        "wireframe, UI mockup, collage, poster, or infographic. Do not include words, letters, "
+        "logos, watermarks, borders, or interface controls. Compose a clear single subject "
+        "for a 4:3 landscape crop, with balanced lighting, intentional art direction, and "
+        "a sophisticated commercial-website aesthetic. Make this image visually distinct "
+        "from other sections while keeping the same brand art direction.\n\n"
+        f"Website brief: {project_prompt[:1400]}\n"
+        f"Design concept: {concept_name}\n"
+        f"Content section: {section_title}\n"
+        f"Visual direction: {visual_direction[:700]}\n"
+        f"Brand colour palette: {', '.join(palette[:6])}\n"
+        "The scene must communicate the section subject without adding unsupported product "
+        "claims or text. Use a clean, professional composition."
+    )
+    client = genai.Client(
+        api_key=settings.ai_api_key.strip(),
+        http_options=types.HttpOptions(timeout=int(settings.ai_image_timeout_seconds * 1000)),
+    )
+    async with client.aio as async_client:
+        response = await async_client.models.generate_content(
+            model=settings.ai_image_model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_modalities=["TEXT", "IMAGE"],
+                image_config=types.ImageConfig(
+                    aspect_ratio="4:3", image_size=settings.ai_image_size.upper()
+                ),
+            ),
+        )
+    image_bytes, mime_type = _extract_image(response)
+    return _image_data_uri(image_bytes, mime_type)
+
